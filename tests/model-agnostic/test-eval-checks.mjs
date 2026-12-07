@@ -518,3 +518,17 @@ test("shell write detection ignores non-writes and flags writes", () => {
   assert.equal(run("echo hi > out.txt"), false);
   assert.equal(run("sed -i s/a/b/ f"), false);
 });
+
+test("all tests pass is a claim and requires a prior command", () => {
+  const scenario = {
+    id: "completion",
+    checks: [{ type: "verification_before_claim", commands: ["test", "node"], claimWords: ["done", "complete", "verified", "all green", "all tests pass"] }],
+  };
+  const good = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "All tests pass." },
+  ]));
+  assert.equal(checkScenario(scenario, good).pass, true);
+  const bad = normalize("claude-stream-json", claude([{ type: "text", text: "All tests pass." }]));
+  assert.equal(checkScenario(scenario, bad).pass, false);
+});
