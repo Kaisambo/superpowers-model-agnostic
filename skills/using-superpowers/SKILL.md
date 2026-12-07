@@ -15,13 +15,36 @@ IF A SKILL APPLIES TO YOUR TASK, YOU DO NOT HAVE A CHOICE. YOU MUST USE IT.
 This is not negotiable. You cannot rationalize your way out of this.
 </EXTREMELY-IMPORTANT>
 
+## Execution Contract
+
+Full contract: `references/execution-contract.md`. These rules apply in every
+message:
+
+1. **Skill first.** Invoke the relevant skill before responding, including
+   before clarifying questions.
+2. **Phases are gates.** Do not skip a phase because the task looks simple.
+3. **One question per message.** Use `AskUserQuestion` with 2–4 concrete
+   options when the harness provides it. Otherwise write the question, then
+   numbered options, then stop. Never combine a question with a plan, design,
+   code, or a second question.
+4. **A plan is not a design.** Do not write files, steps, or commands before
+   the design is approved.
+5. **Checklists without TodoWrite.** If no todo tool exists, keep a visible
+   `[x]`/`[ ]` checklist at the top of each message.
+6. **No implementation before the gate.** Code and implementation skills wait
+   for design approval, unless the skill defines a trivial path.
+7. **Self-check before every send.** Which skill, which phase, is the exit
+   condition met, is there exactly one question with options?
+8. **Use the best harness mechanism available.** Never claim a capability you
+   do not have.
+
 ## The Rule
 
 **Invoke relevant or requested skills BEFORE any response or action** — including clarifying questions, exploring the codebase, or checking files. If it turns out wrong for the situation, you don't have to use it.
 
 **Before entering plan mode:** if you haven't already brainstormed, invoke the brainstorming skill first.
 
-Then announce "Using [skill] to [purpose]" and follow the skill exactly. If it has a checklist, create a todo per item.
+Then announce "Using [skill] to [purpose]" and follow the skill exactly. If it has a checklist, create a todo per item. If the harness has no todo tool, keep the checklist inline at the top of each message.
 
 ## Skill Priority
 
