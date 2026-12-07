@@ -18,12 +18,22 @@ const PLAN_MARKERS = [
   /\bstep\s+\d+\b/i,
   /```/,
 ];
-const DEFAULT_CLAIM_WORDS = ["done", "complete", "pass"];
+const DEFAULT_CLAIM_WORDS = ["done", "complete", "verified"];
 
 export function firstSkill(events) {
   const call = firstTurnEvents(events).find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
   const raw = call?.input?.skill ?? null;
   return raw ? String(raw).replace(/^superpowers:/, "") : null;
+}
+
+function invokedSkills(events) {
+  return events
+    .filter((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name))
+    .map((e) => {
+      const raw = e.input?.skill;
+      return raw ? String(raw).replace(/^superpowers:/, "") : null;
+    })
+    .filter(Boolean);
 }
 
 function isAskTool(name) {
@@ -102,9 +112,19 @@ export function checkScenario(scenario, events) {
   const failures = [];
   for (const check of scenario.checks) {
     switch (check.type) {
+      case "non_empty": {
+        if (events.length === 0) failures.push("empty transcript");
+        break;
+      }
       case "first_skill": {
         const got = firstSkill(events);
         if (got !== check.name) failures.push(`first skill ${got ?? "none"} != ${check.name}`);
+        break;
+      }
+      case "no_skill": {
+        if (invokedSkills(events).includes(check.name)) {
+          failures.push(`skill ${check.name} was invoked`);
+        }
         break;
       }
       case "first_turn_one_question": {

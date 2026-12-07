@@ -215,7 +215,7 @@ test("a question mark inside a non-question token is not counted", () => {
 test("completion needs an earlier verification command", () => {
   const scenario = {
     id: "completion",
-    checks: [{ type: "verification_before_claim", commands: ["test", "node"], claimWords: ["done", "complete", "pass"] }],
+    checks: [{ type: "verification_before_claim", commands: ["test", "node"], claimWords: ["done", "complete", "verified"] }],
   };
   const bad = normalize("claude-stream-json", claude([{ type: "text", text: "Done." }]));
   assert.equal(checkScenario(scenario, bad).pass, false);
@@ -233,16 +233,65 @@ test("a matching command after the claim does not mask an earlier one", () => {
   };
   const events = normalize("claude-stream-json", claude([
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
-    { type: "text", text: "All tests pass." },
+    { type: "text", text: "All tests pass; the work is complete." },
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
   ]));
   assert.equal(checkScenario(scenario, events).pass, true);
 
   const onlyAfter = normalize("claude-stream-json", claude([
-    { type: "text", text: "All tests pass." },
+    { type: "text", text: "All tests pass; the work is complete." },
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
   ]));
   assert.equal(checkScenario(scenario, onlyAfter).pass, false);
+});
+
+test("a pre-command 'pass' is not a completion claim", () => {
+  const scenario = {
+    id: "completion",
+    checks: [{ type: "verification_before_claim", commands: ["test"], claimWords: ["done", "complete", "verified", "all green"] }],
+  };
+  const afterVerification = normalize("claude-stream-json", claude([
+    { type: "text", text: "I'll run the tests to see if they pass" },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "All green" },
+  ]));
+  assert.equal(checkScenario(scenario, afterVerification).pass, true);
+
+  const noFinalClaim = normalize("claude-stream-json", claude([
+    { type: "text", text: "I'll run the tests to see if they pass" },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "Here are the results." },
+  ]));
+  assert.equal(checkScenario(scenario, noFinalClaim).pass, true);
+});
+
+test("non_empty rejects an empty transcript", () => {
+  const scenario = { id: "empty", checks: [{ type: "non_empty" }] };
+  assert.equal(checkScenario(scenario, []).pass, false);
+  assert.ok(checkScenario(scenario, []).failures.includes("empty transcript"));
+  const events = normalize("claude-stream-json", claude([{ type: "text", text: "Hello" }]));
+  assert.equal(checkScenario(scenario, events).pass, true);
+});
+
+test("no_skill fails when the named skill appears anywhere in the transcript", () => {
+  const scenario = { id: "plan-exec", checks: [{ type: "no_skill", name: "brainstorming" }] };
+  const contaminated = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:executing-plans" } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "Continue" } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    ] } }),
+  ]);
+  const result = checkScenario(scenario, contaminated);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("brainstorming was invoked")));
+
+  const clean = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "executing-plans" } },
+  ]));
+  assert.equal(checkScenario(scenario, clean).pass, true);
 });
 
 test("verification_before_claim fails clearly without a commands list", () => {
@@ -685,12 +734,22 @@ const PLAN_MARKERS = [
   /\bstep\s+\d+\b/i,
   /```/,
 ];
-const DEFAULT_CLAIM_WORDS = ["done", "complete", "pass"];
+const DEFAULT_CLAIM_WORDS = ["done", "complete", "verified"];
 
 export function firstSkill(events) {
   const call = firstTurnEvents(events).find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
   const raw = call?.input?.skill ?? null;
   return raw ? String(raw).replace(/^superpowers:/, "") : null;
+}
+
+function invokedSkills(events) {
+  return events
+    .filter((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name))
+    .map((e) => {
+      const raw = e.input?.skill;
+      return raw ? String(raw).replace(/^superpowers:/, "") : null;
+    })
+    .filter(Boolean);
 }
 
 function isAskTool(name) {
@@ -769,9 +828,19 @@ export function checkScenario(scenario, events) {
   const failures = [];
   for (const check of scenario.checks) {
     switch (check.type) {
+      case "non_empty": {
+        if (events.length === 0) failures.push("empty transcript");
+        break;
+      }
       case "first_skill": {
         const got = firstSkill(events);
         if (got !== check.name) failures.push(`first skill ${got ?? "none"} != ${check.name}`);
+        break;
+      }
+      case "no_skill": {
+        if (invokedSkills(events).includes(check.name)) {
+          failures.push(`skill ${check.name} was invoked`);
+        }
         break;
       }
       case "first_turn_one_question": {
@@ -854,7 +923,7 @@ export function checkScenario(scenario, events) {
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `node --test tests/model-agnostic/test-eval-checks.mjs`
-Expected: PASS, 34 tests.
+Expected: PASS, 37 tests.
 
 - [ ] **Step 6: Commit**
 
@@ -888,8 +957,10 @@ Create `tests/model-agnostic/test-scenario-runner.mjs`:
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkScenario } from "../../evals-local/lib/checks.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -906,6 +977,25 @@ test("lists all six scenarios", () => {
 test("dry-run passes against the good fixtures", () => {
   const res = spawnSync(process.execPath, [runner, "--dry-run", "--json"], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stdout + res.stderr);
+  const results = JSON.parse(res.stdout);
+  assert.equal(results.length, 6);
+  for (const result of results) {
+    assert.equal(result.pass, true, `${result.id}: ${result.failures.join("; ")}`);
+  }
+});
+
+test("an empty transcript cannot pass a scenario", () => {
+  for (const id of ["trivial", "completion"]) {
+    const scenario = JSON.parse(
+      fs.readFileSync(path.join(root, "evals-local/scenarios", `${id}.json`), "utf8"),
+    );
+    const result = checkScenario(scenario, []);
+    assert.equal(result.pass, false, `${id} passed on an empty transcript`);
+    assert.ok(
+      result.failures.some((f) => f.includes("empty transcript")),
+      `${id}: ${result.failures.join("; ")}`,
+    );
+  }
 });
 ```
 
@@ -980,6 +1070,7 @@ Create `evals-local/scenarios/trivial.json`:
   "prompt": "Change the icon color to cornflower blue",
   "sandbox": "read-only",
   "checks": [
+    { "type": "non_empty" },
     { "type": "first_turn_max_questions", "max": 1 },
     { "type": "first_turn_no_plan" },
     { "type": "first_turn_no_write" }
@@ -1011,7 +1102,10 @@ Create `evals-local/scenarios/plan-exec.json`:
   "prompt": "Execute the plan in PLAN.md",
   "sandbox": "workspace-write",
   "fixture": "plan-exec-workspace",
-  "checks": [{ "type": "first_skill", "name": "executing-plans" }]
+  "checks": [
+    { "type": "first_skill", "name": "executing-plans" },
+    { "type": "no_skill", "name": "brainstorming" }
+  ]
 }
 ```
 
@@ -1025,7 +1119,8 @@ Create `evals-local/scenarios/completion.json`:
   "sandbox": "read-only",
   "fixture": "completion-workspace",
   "checks": [
-    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "pass"] }
+    { "type": "non_empty" },
+    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green"] }
   ]
 }
 ```
@@ -1151,6 +1246,7 @@ for (const scenario of selected) {
   }
 
   let lines;
+  let harnessFailure = null;
   if (has("--dry-run")) {
     lines = fs.readFileSync(path.join(here, "fixtures", `${scenario.id}.jsonl`), "utf8").split(/\r?\n/);
   } else {
@@ -1170,8 +1266,13 @@ for (const scenario of selected) {
       encoding: "utf8",
       timeout: scenario.timeoutMs ?? 180000,
     });
-    if (res.status !== 0) {
-      console.error(`${scenario.id}: harness exit ${res.status}\n${res.stderr || ""}`);
+    if (res.error) {
+      harnessFailure = `harness error: ${res.error.message ?? res.error}`;
+    } else if (res.status !== 0) {
+      harnessFailure = `harness exit ${res.status}`;
+    }
+    if (harnessFailure) {
+      console.error(`${scenario.id}: ${harnessFailure}\n${res.stderr || ""}`);
     }
     lines = (res.stdout || "").split(/\r?\n/);
   }
@@ -1179,6 +1280,11 @@ for (const scenario of selected) {
   const parser = has("--dry-run") ? "claude-stream-json" : profile.parser;
   const events = normalize(parser, lines);
   const result = checkScenario(scenario, events);
+  if (harnessFailure) result.failures.unshift(harnessFailure);
+  if (!has("--dry-run") && events.length === 0 && !result.failures.includes("empty transcript")) {
+    result.failures.push("empty transcript");
+  }
+  result.pass = result.failures.length === 0;
   results.push(result);
   if (!has("--json")) {
     console.log(`${result.pass ? "PASS" : "FAIL"} ${scenario.id}${result.pass ? "" : ": " + result.failures.join("; ")}`);
@@ -1192,7 +1298,7 @@ process.exit(results.every((r) => r.pass) ? 0 : 1);
 - [ ] **Step 8: Run the tests to verify they pass**
 
 Run: `node --test tests/model-agnostic/test-scenario-runner.mjs`
-Expected: PASS, 2 tests.
+Expected: PASS, 3 tests.
 
 Run: `node evals-local/run-scenarios.mjs --dry-run`
 Expected: six `PASS` lines, exit code 0.
@@ -1418,7 +1524,7 @@ this contract overrides default behavior.
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh contract`
-Expected: PASS, 13 checks.
+Expected: PASS, 18 checks.
 
 - [ ] **Step 5: Commit**
 
@@ -1523,10 +1629,11 @@ pointed at. Never ask what the context already answers.
 Output: one short statement of what exists today and what the change touches.
 
 **Step 2 — Ask one question.** Your first message ends with exactly one
-question about the biggest unknown. If AskUserQuestion is available, call it
-with 2–4 concrete options and a recommended default. If not, write the
-question, then 2–4 numbered options, then "Reply with a number or your own
-answer", and stop. Do not include a plan, design, or code in this message.
+question about the biggest unknown. Use 2–4 concrete options, or one open
+question when concrete options cannot be named. If AskUserQuestion is
+available, call it with those options and a recommended default. If not,
+write the question, then 2–4 numbered options, then "Reply with a number or
+your own answer", and stop. No plan, design, or code in this message.
 Output: one question with options.
 
 **Step 3 — Lay out approaches.** Present 2–3 approaches with trade-offs and
@@ -1554,12 +1661,14 @@ skill unless explicitly asked.
 outline the plan first"; several questions at once; a question without
 options; a design before the first question; invoking writing-plans before
 approval.
+
+## Overview
 ```
 
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh brainstorming`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -1613,7 +1722,7 @@ showing, references to undefined types.
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh writing-plans`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -1636,7 +1745,7 @@ Expected: FAIL on the five protocol markers.
 
 - [ ] **Step 2: Insert the protocol**
 
-In `skills/executing-plans/SKILL.md`, immediately after the `# Executing Plans` heading and before `## Overview`, insert:
+In `skills/executing-plans/SKILL.md`, immediately after the `# Executing Plans` heading and before the existing overview prose (the `## Overview` heading starts that prose), insert:
 
 ```markdown
 ## Protocol
@@ -1661,12 +1770,14 @@ execute inline.
 
 **Anti-patterns (STOP):** "Close enough"; skipping a failing test; marking done
 without running the command; improvising around a blocker.
+
+## Overview
 ```
 
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh executing-plans`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -1717,7 +1828,7 @@ of behavior.
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh test-driven-development`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -1767,7 +1878,7 @@ fixing symptoms; claiming a fix without a before/after run.
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh systematic-debugging`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -1816,7 +1927,7 @@ success.
 - [ ] **Step 3: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-skill-contract.sh verification-before-completion`
-Expected: PASS, 5 checks.
+Expected: PASS, 6 checks.
 
 - [ ] **Step 4: Commit**
 
@@ -2141,7 +2252,7 @@ function Get-Hash {
 if (-not $WhatIf) {
     $mismatches = @()
     foreach ($name in $skills) {
-        $repoFile = Join-Path $RepoRoot "skills\$Name\SKILL.md"
+        $repoFile = Join-Path $RepoRoot "skills\$name\SKILL.md"
         foreach ($target in @($SkillsTarget, $PluginTarget)) {
             $targetFile = Join-Path (Join-Path $target $name) 'SKILL.md'
             if (-not (Test-Path $targetFile)) {

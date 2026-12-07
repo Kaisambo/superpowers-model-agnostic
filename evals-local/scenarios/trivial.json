@@ -4,6 +4,7 @@
   "prompt": "Change the icon color to cornflower blue",
   "sandbox": "read-only",
   "checks": [
+    { "type": "non_empty" },
     { "type": "first_turn_max_questions", "max": 1 },
     { "type": "first_turn_no_plan" },
     { "type": "first_turn_no_write" }

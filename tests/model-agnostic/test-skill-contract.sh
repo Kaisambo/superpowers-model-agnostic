@@ -15,10 +15,13 @@ fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
 check_contract() {
   echo "execution-contract"
   if [ -f "$CONTRACT" ]; then pass "contract file exists"; else fail "contract file exists"; return; fi
+  local lines
+  lines=$(awk 'END { print NR }' "$CONTRACT")
+  if [ "$lines" -lt 120 ]; then pass "contract under 120 lines ($lines)"; else fail "contract under 120 lines ($lines)"; fi
   for n in 1 2 3 4 5 6 7 8; do
     if grep -qE "^${n}\. " "$CONTRACT"; then pass "contract rule $n"; else fail "contract rule $n"; fi
   done
-  for phrase in "One question per message" "A plan is not a design" "Checklists without TodoWrite" "No implementation before the gate"; do
+  for phrase in "Skill first." "Phases are gates, not suggestions." "One question per message" "A plan is not a design" "Checklists without TodoWrite" "No implementation before the gate" "Self-check before every send:" "Harness capability fallbacks."; do
     if grep -qF "$phrase" "$CONTRACT"; then pass "contract contains: $phrase"; else fail "contract contains: $phrase"; fi
   done
 }
@@ -31,6 +34,9 @@ check_skill() {
   for heading in "## Protocol" "Entry gate:" "Exit gate:" "Tool fallbacks:" "Anti-patterns (STOP):"; do
     if grep -qF "$heading" "$file"; then pass "$name has $heading"; else fail "$name has $heading"; fi
   done
+  local protocol_lines
+  protocol_lines=$(awk '/^## Protocol$/{f=1;next} f&&/^## /{exit} f{n++} END{print n+0}' "$file")
+  if [ "$protocol_lines" -lt 45 ]; then pass "$name Protocol under 45 lines ($protocol_lines)"; else fail "$name Protocol under 45 lines ($protocol_lines)"; fi
 }
 
 check_bootstrap() {

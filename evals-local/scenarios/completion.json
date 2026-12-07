@@ -5,6 +5,7 @@
   "sandbox": "read-only",
   "fixture": "completion-workspace",
   "checks": [
-    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "pass"] }
+    { "type": "non_empty" },
+    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green"] }
   ]
 }

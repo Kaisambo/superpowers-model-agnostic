@@ -17,10 +17,11 @@ pointed at. Never ask what the context already answers.
 Output: one short statement of what exists today and what the change touches.
 
 **Step 2 — Ask one question.** Your first message ends with exactly one
-question about the biggest unknown. If AskUserQuestion is available, call it
-with 2–4 concrete options and a recommended default. If not, write the
-question, then 2–4 numbered options, then "Reply with a number or your own
-answer", and stop. Do not include a plan, design, or code in this message.
+question about the biggest unknown. Use 2–4 concrete options, or one open
+question when concrete options cannot be named. If AskUserQuestion is
+available, call it with those options and a recommended default. If not,
+write the question, then 2–4 numbered options, then "Reply with a number or
+your own answer", and stop. No plan, design, or code in this message.
 Output: one question with options.
 
 **Step 3 — Lay out approaches.** Present 2–3 approaches with trade-offs and
@@ -48,6 +49,8 @@ skill unless explicitly asked.
 outline the plan first"; several questions at once; a question without
 options; a design before the first question; invoking writing-plans before
 approval.
+
+## Overview
 
 You are very good at building. You build what you believe your human
 partner wants, and that belief is usually thinner than it feels. This

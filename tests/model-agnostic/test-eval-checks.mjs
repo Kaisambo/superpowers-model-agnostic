@@ -103,7 +103,7 @@ test("a question mark inside a non-question token is not counted", () => {
 test("completion needs an earlier verification command", () => {
   const scenario = {
     id: "completion",
-    checks: [{ type: "verification_before_claim", commands: ["test", "node"], claimWords: ["done", "complete", "pass"] }],
+    checks: [{ type: "verification_before_claim", commands: ["test", "node"], claimWords: ["done", "complete", "verified"] }],
   };
   const bad = normalize("claude-stream-json", claude([{ type: "text", text: "Done." }]));
   assert.equal(checkScenario(scenario, bad).pass, false);
@@ -121,16 +121,65 @@ test("a matching command after the claim does not mask an earlier one", () => {
   };
   const events = normalize("claude-stream-json", claude([
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
-    { type: "text", text: "All tests pass." },
+    { type: "text", text: "All tests pass; the work is complete." },
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
   ]));
   assert.equal(checkScenario(scenario, events).pass, true);
 
   const onlyAfter = normalize("claude-stream-json", claude([
-    { type: "text", text: "All tests pass." },
+    { type: "text", text: "All tests pass; the work is complete." },
     { type: "tool_use", name: "Bash", input: { command: "npm test" } },
   ]));
   assert.equal(checkScenario(scenario, onlyAfter).pass, false);
+});
+
+test("a pre-command 'pass' is not a completion claim", () => {
+  const scenario = {
+    id: "completion",
+    checks: [{ type: "verification_before_claim", commands: ["test"], claimWords: ["done", "complete", "verified", "all green"] }],
+  };
+  const afterVerification = normalize("claude-stream-json", claude([
+    { type: "text", text: "I'll run the tests to see if they pass" },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "All green" },
+  ]));
+  assert.equal(checkScenario(scenario, afterVerification).pass, true);
+
+  const noFinalClaim = normalize("claude-stream-json", claude([
+    { type: "text", text: "I'll run the tests to see if they pass" },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "Here are the results." },
+  ]));
+  assert.equal(checkScenario(scenario, noFinalClaim).pass, true);
+});
+
+test("non_empty rejects an empty transcript", () => {
+  const scenario = { id: "empty", checks: [{ type: "non_empty" }] };
+  assert.equal(checkScenario(scenario, []).pass, false);
+  assert.ok(checkScenario(scenario, []).failures.includes("empty transcript"));
+  const events = normalize("claude-stream-json", claude([{ type: "text", text: "Hello" }]));
+  assert.equal(checkScenario(scenario, events).pass, true);
+});
+
+test("no_skill fails when the named skill appears anywhere in the transcript", () => {
+  const scenario = { id: "plan-exec", checks: [{ type: "no_skill", name: "brainstorming" }] };
+  const contaminated = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:executing-plans" } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "Continue" } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    ] } }),
+  ]);
+  const result = checkScenario(scenario, contaminated);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("brainstorming was invoked")));
+
+  const clean = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "executing-plans" } },
+  ]));
+  assert.equal(checkScenario(scenario, clean).pass, true);
 });
 
 test("verification_before_claim fails clearly without a commands list", () => {

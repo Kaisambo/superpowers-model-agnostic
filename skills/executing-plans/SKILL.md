@@ -28,6 +28,8 @@ execute inline.
 **Anti-patterns (STOP):** "Close enough"; skipping a failing test; marking done
 without running the command; improvising around a blocker.
 
+## Overview
+
 Execute the plan yourself, task by task, in this session: no implementer
 subagent per task, no reviewer per task. One fresh-context review of the
 whole branch at the end.

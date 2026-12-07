@@ -56,7 +56,7 @@ function Get-Hash {
 if (-not $WhatIf) {
     $mismatches = @()
     foreach ($name in $skills) {
-        $repoFile = Join-Path $RepoRoot "skills\$Name\SKILL.md"
+        $repoFile = Join-Path $RepoRoot "skills\$name\SKILL.md"
         foreach ($target in @($SkillsTarget, $PluginTarget)) {
             $targetFile = Join-Path (Join-Path $target $name) 'SKILL.md'
             if (-not (Test-Path $targetFile)) {

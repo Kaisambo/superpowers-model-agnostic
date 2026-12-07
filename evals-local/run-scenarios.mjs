@@ -44,6 +44,7 @@ for (const scenario of selected) {
   }
 
   let lines;
+  let harnessFailure = null;
   if (has("--dry-run")) {
     lines = fs.readFileSync(path.join(here, "fixtures", `${scenario.id}.jsonl`), "utf8").split(/\r?\n/);
   } else {
@@ -63,8 +64,13 @@ for (const scenario of selected) {
       encoding: "utf8",
       timeout: scenario.timeoutMs ?? 180000,
     });
-    if (res.status !== 0) {
-      console.error(`${scenario.id}: harness exit ${res.status}\n${res.stderr || ""}`);
+    if (res.error) {
+      harnessFailure = `harness error: ${res.error.message ?? res.error}`;
+    } else if (res.status !== 0) {
+      harnessFailure = `harness exit ${res.status}`;
+    }
+    if (harnessFailure) {
+      console.error(`${scenario.id}: ${harnessFailure}\n${res.stderr || ""}`);
     }
     lines = (res.stdout || "").split(/\r?\n/);
   }
@@ -72,6 +78,11 @@ for (const scenario of selected) {
   const parser = has("--dry-run") ? "claude-stream-json" : profile.parser;
   const events = normalize(parser, lines);
   const result = checkScenario(scenario, events);
+  if (harnessFailure) result.failures.unshift(harnessFailure);
+  if (!has("--dry-run") && events.length === 0 && !result.failures.includes("empty transcript")) {
+    result.failures.push("empty transcript");
+  }
+  result.pass = result.failures.length === 0;
   results.push(result);
   if (!has("--json")) {
     console.log(`${result.pass ? "PASS" : "FAIL"} ${scenario.id}${result.pass ? "" : ": " + result.failures.join("; ")}`);
