@@ -19,9 +19,10 @@ ledger and the tool results carry the record.
 - `prompt` — the task brief path, context, interfaces, and report contract;
 - `subagent_type` — `general-purpose` unless a more specific type fits;
 - `model` — the model chosen by Model Selection;
-- `isolation` — omit for a local task; use `worktree` only when the task needs
-  an isolated checkout. Do not use `remote` unless the user asked for a cloud
-  agent.
+- `isolation` — omit for a local task. Use `worktree` only when the task needs
+  an isolated checkout **and the project is a git repository**; without git,
+  worktree isolation fails. Do not use `remote` unless the user asked for a
+  cloud agent.
 
 Omitting `description` fails with `InputValidationError: The required
 parameter 'description' is missing`, even when the prompt is complete.
