@@ -4,8 +4,8 @@ const PARSERS = {
 };
 
 export function normalize(parser, lines) {
+  if (!Object.hasOwn(PARSERS, parser)) throw new Error(`unknown parser: ${parser}`);
   const normalizeEvent = PARSERS[parser];
-  if (!normalizeEvent) throw new Error(`unknown parser: ${parser}`);
   const out = [];
   for (const line of lines) {
     if (typeof line !== "string" || !line.trim()) continue;
@@ -17,7 +17,18 @@ export function normalize(parser, lines) {
   return out;
 }
 
+function isToolResultMessage(event) {
+  const content = event.message?.content;
+  return Array.isArray(content)
+    && content.length > 0
+    && content.every((block) => block && typeof block === "object" && block.type === "tool_result");
+}
+
 function normalizeClaude(event, out) {
+  if (event.type === "user") {
+    if (!isToolResultMessage(event)) out.push({ kind: "user" });
+    return;
+  }
   if (event.type !== "assistant" || !Array.isArray(event.message?.content)) return;
   for (const block of event.message.content) {
     if (!block || typeof block !== "object") continue;
@@ -27,9 +38,15 @@ function normalizeClaude(event, out) {
 }
 
 function normalizeCodex(event, out) {
-  const item = event.item && typeof event.item === "object" ? event.item : event;
+  let item = event;
+  if (event.item !== undefined) {
+    if (event.item === null || typeof event.item !== "object" || Array.isArray(event.item)) return;
+    item = event.item;
+  }
   const type = item.type ?? event.type;
-  if (type === "agent_message" || type === "assistant_message") {
+  if (type === "user_message") {
+    out.push({ kind: "user" });
+  } else if (type === "agent_message" || type === "assistant_message") {
     out.push({ kind: "text", text: item.text ?? item.message ?? "" });
   } else if (type === "command_execution" || type === "command") {
     out.push({ kind: "tool", name: "Bash", input: { command: item.command ?? item.command_line ?? "" } });

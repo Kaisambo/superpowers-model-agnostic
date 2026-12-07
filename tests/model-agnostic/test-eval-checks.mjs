@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "../../evals-local/lib/normalize.mjs";
-import { checkScenario, firstSkill, firstQuestion } from "../../evals-local/lib/checks.mjs";
+import { checkScenario, firstAssistantText, firstQuestion, firstSkill } from "../../evals-local/lib/checks.mjs";
 
 function claude(blocks) {
   return [JSON.stringify({ type: "assistant", message: { content: blocks } })];
@@ -245,4 +245,109 @@ test("codex tool_call and tool_use Skill events are detected", () => {
     JSON.stringify({ item: { type: "tool_use", name: "Skill", input: { skill: "writing-plans" } } }),
   ]);
   assert.equal(firstSkill(alias), "writing-plans");
+});
+
+test("text after an AskUserQuestion is not part of the first turn", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "What is this for?" },
+    { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    { type: "text", text: "After the answer: Step 1: build it" },
+  ]));
+  const q = firstQuestion(events);
+  assert.equal(q.source, "tool");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 2);
+  assert.equal(firstAssistantText(events), "What is this for?");
+});
+
+test("an AskUserQuestion after a user turn does not satisfy first-turn checks", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What is this for?" },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "A todo list." } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    ] } }),
+  ]);
+  const q = firstQuestion(events);
+  assert.equal(q.source, "text");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 0);
+  assert.equal(checkScenario({ id: "one", checks: [{ type: "first_turn_one_question" }] }, events).pass, true);
+  const options = checkScenario({ id: "options", checks: [{ type: "first_turn_options", min: 2, max: 4 }] }, events);
+  assert.equal(options.pass, false);
+});
+
+test("firstSkill searches only the first turn", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "Which shape?" },
+    { type: "tool_use", name: "Bash", input: { command: "ls" } },
+    { type: "tool_use", name: "Skill", input: { skill: "writing-plans" } },
+  ]));
+  assert.equal(firstSkill(events), "brainstorming");
+});
+
+test("normalize rejects inherited object keys as parsers", () => {
+  assert.throws(() => normalize("constructor", []), /unknown parser: constructor/);
+  assert.throws(() => normalize("toString", []), /unknown parser: toString/);
+});
+
+test("codex array items are skipped", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: [] }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Hi" } }),
+  ]);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], { kind: "text", text: "Hi" });
+});
+
+test("codex user_message is a user boundary", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "What for?" } }),
+    JSON.stringify({ type: "item.completed", item: { type: "user_message", text: "A todo list." } }),
+  ]);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[1], { kind: "user" });
+});
+
+test("claude tool results are not user turn boundaries", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "tool_result", tool_use_id: "toolu_1", content: "Skill loaded" },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "text", text: "What should someone be able to do with this todo list?" },
+    ] } }),
+  ]);
+  assert.equal(events.length, 2);
+  assert.equal(firstAssistantText(events), "What should someone be able to do with this todo list?");
+});
+
+test("a write immediately after the first text fails first_turn_no_write", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const beforeUser = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "What should it do?" },
+    { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+  ]));
+  assert.equal(checkScenario(scenario, beforeUser).pass, false);
+
+  const afterUser = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What should it do?" },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "A todo list." } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+    ] } }),
+  ]);
+  assert.equal(checkScenario(scenario, afterUser).pass, true);
 });

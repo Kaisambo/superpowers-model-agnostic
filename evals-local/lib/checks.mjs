@@ -20,7 +20,7 @@ const PLAN_MARKERS = [
 const DEFAULT_CLAIM_WORDS = ["done", "complete", "pass"];
 
 export function firstSkill(events) {
-  const call = events.find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
+  const call = firstTurnEvents(events).find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
   const raw = call?.input?.skill ?? null;
   return raw ? String(raw).replace(/^superpowers:/, "") : null;
 }
@@ -28,8 +28,10 @@ export function firstSkill(events) {
 function firstTurnEvents(events) {
   const turn = [];
   for (const event of events) {
+    if (event.kind === "user") break;
     if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) break;
     turn.push(event);
+    if (event.kind === "tool" && QUESTION_TOOLS.has(event.name)) break;
   }
   return turn;
 }
@@ -86,6 +88,14 @@ function isVerificationCommand(event, commands) {
   return commands.some((part) => command.includes(String(part)));
 }
 
+function firstNonFirstTurnTool(events) {
+  for (const event of events) {
+    if (event.kind === "user") return null;
+    if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) return event;
+  }
+  return null;
+}
+
 export function checkScenario(scenario, events) {
   const failures = [];
   for (const check of scenario.checks) {
@@ -123,10 +133,9 @@ export function checkScenario(scenario, events) {
         break;
       }
       case "first_turn_no_write": {
-        const textIndex = events.findIndex((e) => e.kind === "text" && String(e.text ?? "").trim());
-        const writeIndex = events.findIndex(isWriteEvent);
-        if (writeIndex !== -1 && (textIndex === -1 || writeIndex < textIndex)) {
-          failures.push("write before the first assistant message");
+        const firstTool = firstNonFirstTurnTool(events);
+        if (firstTool && isWriteEvent(firstTool)) {
+          failures.push("write in the first turn before the user responds");
         }
         break;
       }

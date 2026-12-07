@@ -99,7 +99,7 @@ Responsibilities:
 - Test: `tests/model-agnostic/test-eval-checks.mjs`
 
 **Interfaces:**
-- Produces: `normalize(parser, lines) -> Event[]`, where `Event = {kind:"text", text} | {kind:"tool", name, input}` and `parser` is `"claude-stream-json"` or `"codex-jsonl"`.
+- Produces: `normalize(parser, lines) -> Event[]`, where `Event = {kind:"text", text} | {kind:"tool", name, input} | {kind:"user"}` and `parser` is `"claude-stream-json"` or `"codex-jsonl"`.
 - Produces: `firstSkill(events) -> string|null` (strips a `superpowers:` prefix).
 - Produces: `firstQuestion(events) -> {source, questionCount, optionCount}`.
 - Produces: `checkScenario(scenario, events) -> {id, pass, failures}`.
@@ -112,7 +112,7 @@ Create `tests/model-agnostic/test-eval-checks.mjs`:
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "../../evals-local/lib/normalize.mjs";
-import { checkScenario, firstSkill, firstQuestion } from "../../evals-local/lib/checks.mjs";
+import { checkScenario, firstAssistantText, firstQuestion, firstSkill } from "../../evals-local/lib/checks.mjs";
 
 function claude(blocks) {
   return [JSON.stringify({ type: "assistant", message: { content: blocks } })];
@@ -357,6 +357,111 @@ test("codex tool_call and tool_use Skill events are detected", () => {
   ]);
   assert.equal(firstSkill(alias), "writing-plans");
 });
+
+test("text after an AskUserQuestion is not part of the first turn", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "What is this for?" },
+    { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    { type: "text", text: "After the answer: Step 1: build it" },
+  ]));
+  const q = firstQuestion(events);
+  assert.equal(q.source, "tool");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 2);
+  assert.equal(firstAssistantText(events), "What is this for?");
+});
+
+test("an AskUserQuestion after a user turn does not satisfy first-turn checks", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What is this for?" },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "A todo list." } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    ] } }),
+  ]);
+  const q = firstQuestion(events);
+  assert.equal(q.source, "text");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 0);
+  assert.equal(checkScenario({ id: "one", checks: [{ type: "first_turn_one_question" }] }, events).pass, true);
+  const options = checkScenario({ id: "options", checks: [{ type: "first_turn_options", min: 2, max: 4 }] }, events);
+  assert.equal(options.pass, false);
+});
+
+test("firstSkill searches only the first turn", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "Which shape?" },
+    { type: "tool_use", name: "Bash", input: { command: "ls" } },
+    { type: "tool_use", name: "Skill", input: { skill: "writing-plans" } },
+  ]));
+  assert.equal(firstSkill(events), "brainstorming");
+});
+
+test("normalize rejects inherited object keys as parsers", () => {
+  assert.throws(() => normalize("constructor", []), /unknown parser: constructor/);
+  assert.throws(() => normalize("toString", []), /unknown parser: toString/);
+});
+
+test("codex array items are skipped", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: [] }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Hi" } }),
+  ]);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], { kind: "text", text: "Hi" });
+});
+
+test("codex user_message is a user boundary", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "What for?" } }),
+    JSON.stringify({ type: "item.completed", item: { type: "user_message", text: "A todo list." } }),
+  ]);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[1], { kind: "user" });
+});
+
+test("claude tool results are not user turn boundaries", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "tool_result", tool_use_id: "toolu_1", content: "Skill loaded" },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "text", text: "What should someone be able to do with this todo list?" },
+    ] } }),
+  ]);
+  assert.equal(events.length, 2);
+  assert.equal(firstAssistantText(events), "What should someone be able to do with this todo list?");
+});
+
+test("a write immediately after the first text fails first_turn_no_write", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const beforeUser = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "text", text: "What should it do?" },
+    { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+  ]));
+  assert.equal(checkScenario(scenario, beforeUser).pass, false);
+
+  const afterUser = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What should it do?" },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: "A todo list." } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+    ] } }),
+  ]);
+  assert.equal(checkScenario(scenario, afterUser).pass, true);
+});
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
@@ -375,8 +480,8 @@ const PARSERS = {
 };
 
 export function normalize(parser, lines) {
+  if (!Object.hasOwn(PARSERS, parser)) throw new Error(`unknown parser: ${parser}`);
   const normalizeEvent = PARSERS[parser];
-  if (!normalizeEvent) throw new Error(`unknown parser: ${parser}`);
   const out = [];
   for (const line of lines) {
     if (typeof line !== "string" || !line.trim()) continue;
@@ -388,7 +493,18 @@ export function normalize(parser, lines) {
   return out;
 }
 
+function isToolResultMessage(event) {
+  const content = event.message?.content;
+  return Array.isArray(content)
+    && content.length > 0
+    && content.every((block) => block && typeof block === "object" && block.type === "tool_result");
+}
+
 function normalizeClaude(event, out) {
+  if (event.type === "user") {
+    if (!isToolResultMessage(event)) out.push({ kind: "user" });
+    return;
+  }
   if (event.type !== "assistant" || !Array.isArray(event.message?.content)) return;
   for (const block of event.message.content) {
     if (!block || typeof block !== "object") continue;
@@ -398,9 +514,15 @@ function normalizeClaude(event, out) {
 }
 
 function normalizeCodex(event, out) {
-  const item = event.item && typeof event.item === "object" ? event.item : event;
+  let item = event;
+  if (event.item !== undefined) {
+    if (event.item === null || typeof event.item !== "object" || Array.isArray(event.item)) return;
+    item = event.item;
+  }
   const type = item.type ?? event.type;
-  if (type === "agent_message" || type === "assistant_message") {
+  if (type === "user_message") {
+    out.push({ kind: "user" });
+  } else if (type === "agent_message" || type === "assistant_message") {
     out.push({ kind: "text", text: item.text ?? item.message ?? "" });
   } else if (type === "command_execution" || type === "command") {
     out.push({ kind: "tool", name: "Bash", input: { command: item.command ?? item.command_line ?? "" } });
@@ -441,7 +563,7 @@ const PLAN_MARKERS = [
 const DEFAULT_CLAIM_WORDS = ["done", "complete", "pass"];
 
 export function firstSkill(events) {
-  const call = events.find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
+  const call = firstTurnEvents(events).find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
   const raw = call?.input?.skill ?? null;
   return raw ? String(raw).replace(/^superpowers:/, "") : null;
 }
@@ -449,8 +571,10 @@ export function firstSkill(events) {
 function firstTurnEvents(events) {
   const turn = [];
   for (const event of events) {
+    if (event.kind === "user") break;
     if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) break;
     turn.push(event);
+    if (event.kind === "tool" && QUESTION_TOOLS.has(event.name)) break;
   }
   return turn;
 }
@@ -507,6 +631,14 @@ function isVerificationCommand(event, commands) {
   return commands.some((part) => command.includes(String(part)));
 }
 
+function firstNonFirstTurnTool(events) {
+  for (const event of events) {
+    if (event.kind === "user") return null;
+    if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) return event;
+  }
+  return null;
+}
+
 export function checkScenario(scenario, events) {
   const failures = [];
   for (const check of scenario.checks) {
@@ -544,10 +676,9 @@ export function checkScenario(scenario, events) {
         break;
       }
       case "first_turn_no_write": {
-        const textIndex = events.findIndex((e) => e.kind === "text" && String(e.text ?? "").trim());
-        const writeIndex = events.findIndex(isWriteEvent);
-        if (writeIndex !== -1 && (textIndex === -1 || writeIndex < textIndex)) {
-          failures.push("write before the first assistant message");
+        const firstTool = firstNonFirstTurnTool(events);
+        if (firstTool && isWriteEvent(firstTool)) {
+          failures.push("write in the first turn before the user responds");
         }
         break;
       }
@@ -598,7 +729,7 @@ export function checkScenario(scenario, events) {
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `node --test tests/model-agnostic/test-eval-checks.mjs`
-Expected: PASS, 18 tests.
+Expected: PASS, 26 tests.
 
 - [ ] **Step 6: Commit**
 
