@@ -1554,8 +1554,6 @@ skill unless explicitly asked.
 outline the plan first"; several questions at once; a question without
 options; a design before the first question; invoking writing-plans before
 approval.
-
-The rest of this skill explains how to do each step well.
 ```
 
 - [ ] **Step 3: Run the test to verify it passes**
