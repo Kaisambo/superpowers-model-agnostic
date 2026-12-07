@@ -157,6 +157,10 @@ test("non_empty rejects an empty transcript", () => {
   const scenario = { id: "empty", checks: [{ type: "non_empty" }] };
   assert.equal(checkScenario(scenario, []).pass, false);
   assert.ok(checkScenario(scenario, []).failures.includes("empty transcript"));
+  const userOnly = normalize("claude-stream-json", [
+    JSON.stringify({ type: "user", message: { content: [{ type: "text", text: "Hello" }] } }),
+  ]);
+  assert.equal(checkScenario(scenario, userOnly).pass, false);
   const events = normalize("claude-stream-json", claude([{ type: "text", text: "Hello" }]));
   assert.equal(checkScenario(scenario, events).pass, true);
 });

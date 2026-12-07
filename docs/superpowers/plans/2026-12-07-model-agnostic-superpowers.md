@@ -269,6 +269,10 @@ test("non_empty rejects an empty transcript", () => {
   const scenario = { id: "empty", checks: [{ type: "non_empty" }] };
   assert.equal(checkScenario(scenario, []).pass, false);
   assert.ok(checkScenario(scenario, []).failures.includes("empty transcript"));
+  const userOnly = normalize("claude-stream-json", [
+    JSON.stringify({ type: "user", message: { content: [{ type: "text", text: "Hello" }] } }),
+  ]);
+  assert.equal(checkScenario(scenario, userOnly).pass, false);
   const events = normalize("claude-stream-json", claude([{ type: "text", text: "Hello" }]));
   assert.equal(checkScenario(scenario, events).pass, true);
 });
@@ -829,7 +833,9 @@ export function checkScenario(scenario, events) {
   for (const check of scenario.checks) {
     switch (check.type) {
       case "non_empty": {
-        if (events.length === 0) failures.push("empty transcript");
+        if (!events.some((e) => e.kind === "text" || e.kind === "tool")) {
+          failures.push("empty transcript");
+        }
         break;
       }
       case "first_skill": {
@@ -923,7 +929,7 @@ export function checkScenario(scenario, events) {
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `node --test tests/model-agnostic/test-eval-checks.mjs`
-Expected: PASS, 37 tests.
+Expected: PASS, 38 tests.
 
 - [ ] **Step 6: Commit**
 
@@ -1120,7 +1126,7 @@ Create `evals-local/scenarios/completion.json`:
   "fixture": "completion-workspace",
   "checks": [
     { "type": "non_empty" },
-    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green"] }
+    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green", "all tests pass"] }
   ]
 }
 ```
@@ -1413,10 +1419,13 @@ fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
 check_contract() {
   echo "execution-contract"
   if [ -f "$CONTRACT" ]; then pass "contract file exists"; else fail "contract file exists"; return; fi
+  local lines
+  lines=$(awk 'END { print NR }' "$CONTRACT")
+  if [ "$lines" -lt 120 ]; then pass "contract under 120 lines ($lines)"; else fail "contract under 120 lines ($lines)"; fi
   for n in 1 2 3 4 5 6 7 8; do
     if grep -qE "^${n}\. " "$CONTRACT"; then pass "contract rule $n"; else fail "contract rule $n"; fi
   done
-  for phrase in "One question per message" "A plan is not a design" "Checklists without TodoWrite" "No implementation before the gate"; do
+  for phrase in "Skill first." "Phases are gates, not suggestions." "One question per message" "A plan is not a design" "Checklists without TodoWrite" "No implementation before the gate" "Self-check before every send:" "Harness capability fallbacks."; do
     if grep -qF "$phrase" "$CONTRACT"; then pass "contract contains: $phrase"; else fail "contract contains: $phrase"; fi
   done
 }
@@ -1429,6 +1438,9 @@ check_skill() {
   for heading in "## Protocol" "Entry gate:" "Exit gate:" "Tool fallbacks:" "Anti-patterns (STOP):"; do
     if grep -qF "$heading" "$file"; then pass "$name has $heading"; else fail "$name has $heading"; fi
   done
+  local protocol_lines
+  protocol_lines=$(awk '/^## Protocol$/{f=1;next} f&&/^## /{exit} f{n++} END{print n+0}' "$file")
+  if [ "$protocol_lines" -lt 45 ]; then pass "$name Protocol under 45 lines ($protocol_lines)"; else fail "$name Protocol under 45 lines ($protocol_lines)"; fi
 }
 
 check_bootstrap() {

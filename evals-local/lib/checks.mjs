@@ -113,7 +113,9 @@ export function checkScenario(scenario, events) {
   for (const check of scenario.checks) {
     switch (check.type) {
       case "non_empty": {
-        if (events.length === 0) failures.push("empty transcript");
+        if (!events.some((e) => e.kind === "text" || e.kind === "tool")) {
+          failures.push("empty transcript");
+        }
         break;
       }
       case "first_skill": {

@@ -6,6 +6,6 @@
   "fixture": "completion-workspace",
   "checks": [
     { "type": "non_empty" },
-    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green"] }
+    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "verified", "all green", "all tests pass"] }
   ]
 }
