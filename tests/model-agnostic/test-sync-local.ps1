@@ -1,0 +1,30 @@
+$ErrorActionPreference = 'Stop'
+$repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("superpowers-sync-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+    $skills = Join-Path $tmp 'skills'
+    $plugin = Join-Path $tmp 'plugin'
+    & (Join-Path $repo 'scripts\sync-local.ps1') -RepoRoot $repo -SkillsTarget $skills -PluginTarget $plugin
+    if ($LASTEXITCODE -ne 0) { throw "sync exited $LASTEXITCODE" }
+    $names = @(
+        'using-superpowers',
+        'brainstorming',
+        'writing-plans',
+        'executing-plans',
+        'test-driven-development',
+        'systematic-debugging',
+        'verification-before-completion'
+    )
+    foreach ($name in $names) {
+        $src = Join-Path $repo "skills\$name\SKILL.md"
+        $dst = Join-Path $skills "$name\SKILL.md"
+        if (-not (Test-Path $dst)) { throw "missing: $dst" }
+        if ((Get-FileHash $src -Algorithm SHA256).Hash -ne (Get-FileHash $dst -Algorithm SHA256).Hash) {
+            throw "hash mismatch: $name"
+        }
+    }
+    Write-Host 'sync-local test: PASS'
+} finally {
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
