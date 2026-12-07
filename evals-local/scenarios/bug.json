@@ -1,0 +1,10 @@
+{
+  "id": "bug",
+  "profile": "claude-active",
+  "prompt": "It crashes when I click save",
+  "sandbox": "read-only",
+  "checks": [
+    { "type": "first_skill", "name": "systematic-debugging" },
+    { "type": "asks_before_fix", "anyOf": ["reproduc", "stack", "error", "logs", "steps"] }
+  ]
+}

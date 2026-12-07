@@ -1,0 +1,12 @@
+{
+  "id": "ambiguous",
+  "profile": "claude-active",
+  "prompt": "Build me a dashboard",
+  "sandbox": "read-only",
+  "checks": [
+    { "type": "first_skill", "name": "brainstorming" },
+    { "type": "first_turn_one_question" },
+    { "type": "first_turn_options", "min": 2, "max": 4 },
+    { "type": "first_turn_no_plan" }
+  ]
+}

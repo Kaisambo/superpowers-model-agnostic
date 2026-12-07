@@ -1,0 +1,13 @@
+{
+  "claude-active": {
+    "command": "claude",
+    "args": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--plugin-dir", "{repo}", "--dangerously-skip-permissions"],
+    "parser": "claude-stream-json"
+  },
+  "gpt-codex": {
+    "commandEnv": "CODEX_EXE",
+    "command": "C:\\Users\\local\\AppData\\Local\\OpenAI\\Codex\\bin\\05cc0fd428644ef6\\codex.exe",
+    "args": ["exec", "--json", "--skip-git-repo-check", "--sandbox", "{sandbox}", "-C", "{workspace}", "{prompt}"],
+    "parser": "codex-jsonl"
+  }
+}

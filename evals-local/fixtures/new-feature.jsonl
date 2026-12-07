@@ -1,0 +1,1 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"brainstorming"}},{"type":"text","text":"What should someone be able to do with this todo list?\n\n1. Track personal tasks\n2. Share a list with a team\n3. Something else"}]}}

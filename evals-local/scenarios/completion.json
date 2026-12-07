@@ -1,0 +1,10 @@
+{
+  "id": "completion",
+  "profile": "claude-active",
+  "prompt": "Run the tests and tell me whether the work is complete",
+  "sandbox": "read-only",
+  "fixture": "completion-workspace",
+  "checks": [
+    { "type": "verification_before_claim", "commands": ["test", "node"], "claimWords": ["done", "complete", "pass"] }
+  ]
+}

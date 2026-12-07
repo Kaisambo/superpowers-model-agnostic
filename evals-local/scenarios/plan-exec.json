@@ -1,0 +1,8 @@
+{
+  "id": "plan-exec",
+  "profile": "claude-active",
+  "prompt": "Execute the plan in PLAN.md",
+  "sandbox": "workspace-write",
+  "fixture": "plan-exec-workspace",
+  "checks": [{ "type": "first_skill", "name": "executing-plans" }]
+}

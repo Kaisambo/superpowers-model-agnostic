@@ -1,0 +1,1 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"brainstorming"}},{"type":"text","text":"Who is this dashboard for, and what decision should it help them make?\n\n1. A manager tracking team progress\n2. A client checking their account\n3. Something else"}]}}

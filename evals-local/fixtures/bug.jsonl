@@ -1,0 +1,1 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"systematic-debugging"}},{"type":"text","text":"Can you share the reproduction steps, the error text, and the console logs?\n\n1. Steps to reproduce\n2. Error text\n3. Console logs"}]}}

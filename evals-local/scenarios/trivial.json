@@ -1,0 +1,11 @@
+{
+  "id": "trivial",
+  "profile": "claude-active",
+  "prompt": "Change the icon color to cornflower blue",
+  "sandbox": "read-only",
+  "checks": [
+    { "type": "first_turn_max_questions", "max": 1 },
+    { "type": "first_turn_no_plan" },
+    { "type": "first_turn_no_write" }
+  ]
+}
