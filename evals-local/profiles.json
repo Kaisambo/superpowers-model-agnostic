@@ -1,7 +1,7 @@
 {
   "claude-active": {
     "command": "claude",
-    "args": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--plugin-dir", "{repo}", "--dangerously-skip-permissions"],
+    "args": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"],
     "parser": "claude-stream-json"
   },
   "gpt-codex": {

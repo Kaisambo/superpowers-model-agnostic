@@ -17,3 +17,7 @@ __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+
+# Local model-agnostic eval artifacts
+evals-local/results/
+evals-local/tmp/

@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make GPT-class models follow the same Superpowers process as Claude and DeepSeek by adding a portable execution contract, a protocol header around the six core skills, a harness-portable bootstrap, and an automatic eval contour.
+**Goal:** Make Claude Code running an OpenAI model follow the same Superpowers process as Claude and DeepSeek by adding a portable execution contract, a protocol header around the six core skills, a bootstrap that survives the Tokenicode bridge, and an automatic eval contour. Codex CLI is out of scope.
 
-**Architecture:** The repository stays the single source of truth. A new `execution-contract.md` plus a compact contract in `using-superpowers` supplies model-agnostic rules and tool fallbacks. Each core skill gets a `## Protocol` header with an entry gate, numbered steps, an exit gate, tool fallbacks, and anti-patterns; the existing v7 body remains as guidance. A zero-dependency Node eval runner normalizes Claude Code and Codex transcripts, applies deterministic checks to six scenarios, and compares GPT against the Claude baseline. `sync-local.ps1` deploys the repo to the running Claude Code copies with hash verification.
+**Architecture:** The repository stays the single source of truth. A new `execution-contract.md` plus a compact contract in `using-superpowers` supplies model-agnostic rules and tool fallbacks. Each core skill gets a `## Protocol` header with an entry gate, numbered steps, an exit gate, tool fallbacks, and anti-patterns; the existing v7 body remains as guidance. A zero-dependency Node eval runner normalizes Claude Code transcripts, applies deterministic checks to six scenarios, and compares the OpenAI run against the Claude and DeepSeek baselines. `sync-local.ps1` deploys the repo to the running Claude Code copies with hash verification.
 
-**Tech Stack:** Markdown skills, Bash structural tests, Node 22 ESM (built-in `node:test`, `node:child_process`, `node:fs`), PowerShell 5.1 for local sync, Claude Code CLI 2.1.337+, Codex CLI 0.171+.
+**Tech Stack:** Markdown skills, Bash structural tests, Node 22 ESM (built-in `node:test`, `node:child_process`, `node:fs`), PowerShell 5.1 for local sync, Claude Code CLI 2.1.337+ with an Anthropic, DeepSeek, or Tokenicode/OpenAI provider.
 
 **Spec:** `docs/superpowers/specs/2026-12-07-model-agnostic-superpowers-design.md`
 
@@ -18,6 +18,7 @@
 - The full contract stays under 120 lines. Each protocol header stays under 45 lines.
 - Never edit `~/.claude/skills` or `~/.claude/plugins/superpowers` by hand. Deploy only with `scripts/sync-local.ps1`.
 - Behavioral eval commands may write only inside `evals-local/tmp/` or a disposable `git worktree`. Never run them against the user's working directory. The `claude-active` profile uses `--dangerously-skip-permissions` because headless tool use otherwise prompts; run it only with the disposable temp workspace as cwd.
+- Acceptance target is Claude Code with an OpenAI model through the Tokenicode bridge. Codex CLI is optional and not part of acceptance. Run the GPT eval from a Claude Code session launched by Tokenicode so the nested `claude` inherits `ANTHROPIC_BASE_URL` and the provider auth.
 - Every task ends with its tests passing and a commit. Commit messages use `feat:`, `test:`, `docs:`, or `chore:`.
 - No placeholders: no `TBD`, `TODO`, `implement later`, `add error handling`, or `similar to Task N`.
 
@@ -921,7 +922,7 @@ Create `evals-local/profiles.json`:
 {
   "claude-active": {
     "command": "claude",
-    "args": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--plugin-dir", "{repo}", "--dangerously-skip-permissions"],
+    "args": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"],
     "parser": "claude-stream-json"
   },
   "gpt-codex": {
@@ -1221,15 +1222,17 @@ evals-local/results/
 evals-local/tmp/
 ```
 
-- [ ] **Step 2: Create a baseline worktree from unmodified main**
+- [ ] **Step 2: Confirm the installed baseline**
+
+The baseline is the skills currently installed in `~/.claude/skills` (v6.0.3). Do not run `sync-local.ps1` yet.
 
 Run:
 
 ```bash
-git worktree add "C:/Users/local/Desktop/ObsidianVault/projects/superpowers-baseline" main
+test -f "$HOME/.claude/skills/brainstorming/SKILL.md" && echo "installed baseline present"
 ```
 
-Expected: `Preparing worktree (checking out 'main')`.
+Expected: `installed baseline present`.
 
 - [ ] **Step 3: Record the dry-run baseline**
 
@@ -1244,21 +1247,25 @@ Expected: exit 0; `evals-local/results/dry-run.json` contains six objects with `
 
 - [ ] **Step 4: Record the GPT baseline**
 
-Open a Claude Code session with the Tokenicode GPT provider active, then run:
+Open a Claude Code session launched by Tokenicode with the ChatGPT Codex provider active. From that session's terminal, run:
 
 ```bash
-node evals-local/run-scenarios.mjs --all --profile claude-active --repo "C:/Users/local/Desktop/ObsidianVault/projects/superpowers-baseline" --json > evals-local/results/baseline-gpt.json
+node evals-local/run-scenarios.mjs --all --profile claude-active --json > evals-local/results/baseline-gpt.json
 ```
 
-Expected: a JSON array of six results. Record which scenarios pass. This file is the comparison target.
+The nested `claude` inherits the Tokenicode `ANTHROPIC_BASE_URL` and auth from that session. Expected: a JSON array of six results. Record which scenarios pass. This file is the comparison target.
 
-- [ ] **Step 5: Record the Claude baseline**
+- [ ] **Step 5: Record the DeepSeek baseline**
 
-Switch Claude Code to an Anthropic provider, then run the same command and save to `evals-local/results/baseline-claude.json`.
+In this session (the shell points at the DeepSeek Anthropic-compatible endpoint), run the same command and save to `evals-local/results/baseline-deepseek.json`.
 
-Expected: a JSON array of six results. Claude is expected to pass most or all checks; if it does not, record the failures as baseline behavior.
+Expected: a JSON array of six results. DeepSeek already follows the skills, so it is the control for the rewrite.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Optionally record the Anthropic baseline**
+
+If Anthropic auth is available in another Claude Code session, run the same command and save to `evals-local/results/baseline-claude.json`. If it is not available, record that the Anthropic baseline was not captured and rely on DeepSeek as the regression control.
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add .gitignore
@@ -2327,16 +2334,26 @@ git commit -m "feat: add baseline comparison for eval results"
 
 **Files:**
 - Modify: skill files only as the eval failures require.
-- Results: `evals-local/results/after-gpt.json`, `evals-local/results/after-claude.json` (ignored).
+- Results: `evals-local/results/after-gpt.json`, `evals-local/results/after-deepseek.json` (ignored).
 
 - [ ] **Step 1: Run the structural suite**
 
 Run: `bash tests/model-agnostic/run-all.sh`
 Expected: all tests pass.
 
-- [ ] **Step 2: Run the post-change GPT eval**
+- [ ] **Step 2: Deploy the branch skills to the runtime**
 
-With the Tokenicode GPT provider active, run:
+Run:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/sync-local.ps1
+```
+
+Expected: `Synced 7 skills ...`, exit 0. The eval profile reads `~/.claude/skills`, so this is the version the model sees.
+
+- [ ] **Step 3: Run the post-change GPT eval**
+
+From a Claude Code session launched by Tokenicode with the ChatGPT Codex provider active, run:
 
 ```bash
 node evals-local/run-scenarios.mjs --all --profile claude-active --json > evals-local/results/after-gpt.json
@@ -2344,7 +2361,7 @@ node evals-local/run-scenarios.mjs --all --profile claude-active --json > evals-
 
 Expected: six results. Any `FAIL` line names the scenario and the failed check.
 
-- [ ] **Step 3: Compare against the GPT baseline**
+- [ ] **Step 4: Compare against the GPT baseline**
 
 Run:
 
@@ -2352,9 +2369,9 @@ Run:
 node evals-local/compare-results.mjs evals-local/results/baseline-gpt.json evals-local/results/after-gpt.json
 ```
 
-Expected: `regressions=0`. Improvements are acceptable. If a regression appears, go to Step 4.
+Expected: `regressions=0`. Improvements are acceptable. If a regression appears, go to Step 5.
 
-- [ ] **Step 4: Fix the first failing check, then rerun**
+- [ ] **Step 5: Fix the first failing check, then rerun**
 
 For each failure, change only the skill text that governs the failed check. Common fixes:
 
@@ -2370,20 +2387,20 @@ For each failure, change only the skill text that governs the failed check. Comm
   the verification protocol's Step 3 with "Run it now. Do not answer from
   memory."
 
-Rerun Step 2 and Step 3 after each change. Stop when `regressions=0` and all six scenarios pass.
+Rerun Step 3 and Step 4 after each change. Stop when `regressions=0` and all six scenarios pass.
 
-- [ ] **Step 5: Run the Claude regression eval**
+- [ ] **Step 6: Run the DeepSeek regression eval**
 
-Switch to the Anthropic provider and run:
+In this session (the shell points at the DeepSeek endpoint), run:
 
 ```bash
-node evals-local/run-scenarios.mjs --all --profile claude-active --json > evals-local/results/after-claude.json
-node evals-local/compare-results.mjs evals-local/results/baseline-claude.json evals-local/results/after-claude.json
+node evals-local/run-scenarios.mjs --all --profile claude-active --json > evals-local/results/after-deepseek.json
+node evals-local/compare-results.mjs evals-local/results/baseline-deepseek.json evals-local/results/after-deepseek.json
 ```
 
-Expected: `regressions=0`. If Claude regresses, soften only the text that caused it and rerun both profiles.
+Expected: `regressions=0`. If an Anthropic baseline was captured, run the same comparison with `after-claude.json`.
 
-- [ ] **Step 6: Commit the final skill adjustments**
+- [ ] **Step 7: Commit the final skill adjustments**
 
 ```bash
 git add skills

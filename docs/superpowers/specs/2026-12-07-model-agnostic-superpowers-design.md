@@ -42,9 +42,10 @@ harness on Claude and DeepSeek models follows the skills.
 
 Goals:
 
-- GPT-class models follow the same core process as Claude and DeepSeek.
-- The contract is portable across harnesses: Claude Code, Codex CLI/app, and
-  any harness with skill loading.
+- Claude Code running an OpenAI model follows the same core process as Claude
+  and DeepSeek.
+- The contract remains portable enough to run in Claude Code with Anthropic,
+  DeepSeek, or Tokenicode/OpenAI providers.
 - v7 substance and Claude/DeepSeek behavior are preserved.
 - Compliance is verified by an automatic eval set, not by impression.
 
@@ -53,6 +54,8 @@ Non-goals:
 - Upstream contribution or PR compatibility with `obra/superpowers`.
 - Rewriting domain skills (geo, design, CAD, and so on).
 - Changing Tokenicode or adding tools to the relay.
+- Codex CLI or native Codex app acceptance. The Codex profile stays optional
+  and is not part of the pass criteria.
 - Mechanical enforcement in harnesses that offer no mechanism; text remains
   the primary carrier.
 
@@ -242,15 +245,16 @@ Rollback: switch the repo to the previous commit and rerun the script.
 
 Preferred: `superpowers-evals` / Quorum cloned into `evals/`, as the
 repository's contributor guide describes. If the clone or Quorum is
-unavailable, use a local fallback that runs headless Claude Code and Codex
-CLI, captures `stream-json`, and applies the same deterministic checks.
+unavailable, use a local fallback that runs headless Claude Code, captures
+`stream-json`, and applies the same deterministic checks.
 
 Profiles:
 
-- `claude-anthropic` — baseline.
-- `gpt-codex` — Codex CLI with the local `superpowers-dev` marketplace
-  already configured in `~/.codex/config.toml`.
-- `gpt-tokenicode` — optional, the exact Claude Code + Tokenicode path.
+- `claude-active` — Claude Code with whatever provider the launching session
+  uses. Run it once from a Tokenicode/OpenAI session (the acceptance target),
+  once from a DeepSeek session (the regression control), and, if auth is
+  available, once from an Anthropic session.
+- `gpt-codex` — optional Codex CLI profile. It is not part of acceptance.
 
 Scenarios and expected observable behavior:
 
