@@ -1963,7 +1963,7 @@ done
 
 echo "install snippet"
 if [ -f "$SNIPPET" ]; then pass "snippet exists"; else fail "snippet exists"; fi
-for phrase in "## Superpowers" "One question per message" "Do not write code"; do
+for phrase in "## Superpowers" "One question per message" "Do not write code" 'Keep a visible `[x]`/`[ ]` checklist' "run the verification command"; do
   if grep -qF "$phrase" "$SNIPPET"; then pass "snippet contains: $phrase"; else fail "snippet contains: $phrase"; fi
 done
 
@@ -2003,7 +2003,7 @@ Rules that apply in every message:
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `bash tests/model-agnostic/test-bootstrap.sh`
-Expected: PASS, 7 checks.
+Expected: PASS, 9 checks.
 
 - [ ] **Step 5: Commit**
 
@@ -2376,7 +2376,7 @@ process.exit(regressions.length === 0 ? 0 : 1);
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `node --test tests/model-agnostic/test-compare-results.mjs`
-Expected: PASS, 3 tests.
+Expected: PASS, 5 tests.
 
 - [ ] **Step 6: Commit**
 
