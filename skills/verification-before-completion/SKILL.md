@@ -5,6 +5,25 @@ description: Use when about to claim work is complete, fixed, or passing, before
 
 # Verification Before Completion
 
+## Protocol
+
+**Entry gate:** You are about to claim that work is complete, fixed, or
+passing.
+
+**Step 1 — Identify the claim.** State exactly what you are claiming.
+**Step 2 — Identify the command.** Name the command that proves it.
+**Step 3 — Run it.** Run the command now.
+**Step 4 — Read the output.** Check the exit code and the relevant lines.
+**Step 5 — Report with evidence.** Quote the command and the output.
+
+**Exit gate:** The command ran and its output supports the claim.
+
+**Tool fallbacks:** No command available → say what is unverified; do not claim
+success.
+
+**Anti-patterns (STOP):** "Should work"; "tests pass" without running them;
+"done" after editing without verification; hiding a failure.
+
 ## Overview
 
 **Core principle:** Evidence before claims, always.

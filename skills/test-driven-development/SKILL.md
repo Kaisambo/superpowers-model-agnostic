@@ -5,6 +5,27 @@ description: Use when implementing any feature or bugfix, before writing impleme
 
 # Test-Driven Development (TDD)
 
+## Protocol
+
+**Entry gate:** A behavior is about to change. If you cannot name the behavior
+and its test, you are not ready to write code.
+
+**Step 1 — RED.** Write the smallest failing test for the next behavior.
+**Step 2 — Verify RED.** Run it and watch it fail for the expected reason.
+**Step 3 — GREEN.** Write the minimal code to pass.
+**Step 4 — Verify GREEN.** Run it and watch it pass.
+**Step 5 — REFACTOR.** Clean up with the test green.
+**Step 6 — Repeat.** Next behavior.
+
+**Exit gate:** The new test failed first, passes now, and the suite is green.
+
+**Tool fallbacks:** No test runner → state the exact command you would run and
+why it cannot run; do not claim it passed.
+
+**Anti-patterns (STOP):** Writing code before the test; a test that passed on
+the first run; "I'll add tests later"; testing implementation details instead
+of behavior.
+
 ## Overview
 
 Write the test first. Watch it fail. Write minimal code to pass.

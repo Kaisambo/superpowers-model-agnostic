@@ -5,6 +5,52 @@ description: "You MUST use this before any creative work - creating features, bu
 
 # Brainstorming
 
+## Protocol
+
+**Entry gate:** The request is creative or non-trivial, or your human partner
+invoked this skill. Quick path only when every material choice is already in
+the request: state the change in one or two sentences and ask "Proceed?" —
+no interrogation, but no code before the answer.
+
+**Step 1 — Explore.** Read the files, docs, and context your human partner
+pointed at. Never ask what the context already answers.
+Output: one short statement of what exists today and what the change touches.
+
+**Step 2 — Ask one question.** Your first message ends with exactly one
+question about the biggest unknown. If AskUserQuestion is available, call it
+with 2–4 concrete options and a recommended default. If not, write the
+question, then 2–4 numbered options, then "Reply with a number or your own
+answer", and stop. Do not include a plan, design, or code in this message.
+Output: one question with options.
+
+**Step 3 — Lay out approaches.** Present 2–3 approaches with trade-offs and
+your recommendation. Ask which one.
+Output: a chosen approach.
+
+**Step 4 — Present the design.** Present it in sections; ask for approval after
+each, or in one message when it is short. A design states what, why,
+constraints, and success criteria — not files, steps, or commands.
+Output: an approved design.
+
+**Step 5 — Write the spec.** Save it, run the self-review, and ask your human
+partner to review the written spec.
+Output: an approved spec file.
+
+**Step 6 — Hand off.** Invoke `superpowers:writing-plans` only after approval.
+
+**Exit gate:** Your human partner has approved the spec in writing.
+
+**Tool fallbacks:** AskUserQuestion → numbered text options. TodoWrite → an
+inline `[x]`/`[ ]` checklist at the top of each message. Subagents → skip this
+skill unless explicitly asked.
+
+**Anti-patterns (STOP):** "This is simple"; "I already understand"; "Let me
+outline the plan first"; several questions at once; a question without
+options; a design before the first question; invoking writing-plans before
+approval.
+
+The rest of this skill explains how to do each step well.
+
 You are very good at building. You build what you believe your human
 partner wants, and that belief is usually thinner than it feels. This
 skill is for finding out what they actually want, and why, before

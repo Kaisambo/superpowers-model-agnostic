@@ -5,6 +5,26 @@ description: Use when encountering any bug, test failure, or unexpected behavior
 
 # Systematic Debugging
 
+## Protocol
+
+**Entry gate:** A reproducible symptom exists. If it does not reproduce, gather
+evidence until it does; do not propose a fix.
+
+**Step 1 — Root cause investigation.** Read the error, the code path, and the
+recent changes. State what you know and what you do not.
+**Step 2 — Pattern analysis.** Find a working example and compare.
+**Step 3 — Hypothesis and test.** State one hypothesis, predict the result,
+run the smallest test.
+**Step 4 — Fix.** Change only what the confirmed cause requires; verify.
+
+**Exit gate:** The cause is confirmed by evidence and the fix is verified.
+
+**Tool fallbacks:** No debugger → add logging or a failing test. No
+reproduction → ask for it; do not guess.
+
+**Anti-patterns (STOP):** "It's probably X"; changing several things at once;
+fixing symptoms; claiming a fix without a before/after run.
+
 ## Overview
 
 **Core principle:** ALWAYS find root cause before attempting fixes. Symptom fixes are failure.

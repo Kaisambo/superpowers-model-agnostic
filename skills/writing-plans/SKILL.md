@@ -5,6 +5,30 @@ description: Use when you have a spec or requirements for a multi-step task, bef
 
 # Writing Plans
 
+## Protocol
+
+**Entry gate:** An approved spec or design doc exists. If it does not, invoke
+`superpowers:brainstorming` first.
+
+**Step 1 — Scope check.** Confirm the spec covers one subsystem. If not, split
+it into separate plans before writing tasks.
+**Step 2 — File structure.** List every file to create or modify and its one
+responsibility.
+**Step 3 — Task decomposition.** One task per independently reviewable
+deliverable; fold setup and docs into the task that needs them.
+**Step 4 — Write the plan.** Every step is one action with a checkable result:
+exact path, exact signature, test code, command, expected output.
+
+**Exit gate:** No placeholders; every step has exact paths and content; every
+task ends with a testable deliverable and a commit step.
+
+**Tool fallbacks:** No TodoWrite → inline `[x]`/`[ ]` checklist. No subagents →
+write the plan for inline execution.
+
+**Anti-patterns (STOP):** "TBD", "TODO", "implement later", "add error
+handling" without code, "similar to Task N", steps that describe without
+showing, references to undefined types.
+
 ## Overview
 
 Write implementation plans for an engineer who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact test, and that they will make a reasonable choice wherever the plan leaves one open. What they cannot know is what you decided: which files, which names and signatures, which values from the spec, which tests prove each task. Document those. Give them the whole plan as bite-sized tasks. DRY. YAGNI. TDD. Frequent commits.

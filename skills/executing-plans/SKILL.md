@@ -5,6 +5,29 @@ description: Use when executing an implementation plan in the current session as
 
 # Executing Plans
 
+## Protocol
+
+**Entry gate:** The plan file is loaded and critically reviewed. Concerns are
+raised before the first task.
+
+**Step 1 — Review the plan.** Read it, list concerns, ask before starting.
+**Step 2 — Execute one task at a time.** Mark it in progress, follow every
+step exactly, run the verification, mark it complete.
+**Step 3 — Stop on a blocker.** Missing dependency, failing test, unclear
+instruction → stop and ask. Do not guess.
+**Step 4 — Verify before claiming.** Run the plan's verification commands and
+show the output.
+**Step 5 — Finish the branch.** Invoke
+`superpowers:finishing-a-development-branch`.
+
+**Exit gate:** Every task is complete, verification passed, branch finished.
+
+**Tool fallbacks:** No TodoWrite → inline `[x]`/`[ ]` checklist. No subagents →
+execute inline.
+
+**Anti-patterns (STOP):** "Close enough"; skipping a failing test; marking done
+without running the command; improvising around a blocker.
+
 Execute the plan yourself, task by task, in this session: no implementer
 subagent per task, no reviewer per task. One fresh-context review of the
 whole branch at the end.
