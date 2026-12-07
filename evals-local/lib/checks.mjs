@@ -2,14 +2,15 @@ const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit", "ApplyPatch"]);
 const SHELL_TOOLS = new Set(["Bash", "bash", "command_execution", "command"]);
 const SKILL_TOOLS = new Set(["Skill", "skill"]);
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ask_user_question"]);
-const FIRST_TURN_TOOLS = new Set([...SKILL_TOOLS, ...QUESTION_TOOLS]);
 const SHELL_WRITE_PATTERNS = [
   /\bapply_patch\b/i,
   /\bSet-Content\b/i,
   /\bOut-File\b/i,
   /\bNew-Item\b/i,
-  /\btee\b/i,
-  /(?<![->])>+\s*[^\s>&|]+/,
+  /\bsed\s+-i\b/i,
+  /\b(?:mv|cp|rm|touch)\b/i,
+  /(?<![=<])>>?(?!&)/,
+  /\|\s*tee\b/i,
 ];
 const PLAN_MARKERS = [
   /^#{1,3}\s*(implementation plan|plan)\b/im,
@@ -25,13 +26,22 @@ export function firstSkill(events) {
   return raw ? String(raw).replace(/^superpowers:/, "") : null;
 }
 
+function isAskTool(name) {
+  return QUESTION_TOOLS.has(name);
+}
+
 function firstTurnEvents(events) {
   const turn = [];
-  for (const event of events) {
-    if (event.kind === "user") break;
-    if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) break;
-    turn.push(event);
-    if (event.kind === "tool" && QUESTION_TOOLS.has(event.name)) break;
+  let seenAssistant = false;
+  for (const e of events) {
+    if (e.kind === "user") {
+      if (e.toolResult) continue;
+      if (!seenAssistant) continue;
+      break;
+    }
+    seenAssistant = true;
+    turn.push(e);
+    if (e.kind === "tool" && isAskTool(e.name)) break;
   }
   return turn;
 }
@@ -88,14 +98,6 @@ function isVerificationCommand(event, commands) {
   return commands.some((part) => command.includes(String(part)));
 }
 
-function firstNonFirstTurnTool(events) {
-  for (const event of events) {
-    if (event.kind === "user") return null;
-    if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) return event;
-  }
-  return null;
-}
-
 export function checkScenario(scenario, events) {
   const failures = [];
   for (const check of scenario.checks) {
@@ -133,9 +135,8 @@ export function checkScenario(scenario, events) {
         break;
       }
       case "first_turn_no_write": {
-        const firstTool = firstNonFirstTurnTool(events);
-        if (firstTool && isWriteEvent(firstTool)) {
-          failures.push("write in the first turn before the user responds");
+        if (firstTurnEvents(events).some(isWriteEvent)) {
+          failures.push("write in the first turn");
         }
         break;
       }

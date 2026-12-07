@@ -17,16 +17,25 @@ export function normalize(parser, lines) {
   return out;
 }
 
-function isToolResultMessage(event) {
-  const content = event.message?.content;
-  return Array.isArray(content)
-    && content.length > 0
-    && content.every((block) => block && typeof block === "object" && block.type === "tool_result");
+function normalizeClaudeUser(event, out) {
+  if (!event.message) return;
+  const content = event.message.content;
+  if (Array.isArray(content)) {
+    if (content.some((block) => block && typeof block === "object" && block.type === "tool_result")) {
+      out.push({ kind: "user", toolResult: true });
+      return;
+    }
+    if (content.some((block) => block && typeof block === "object" && block.type === "text" && typeof block.text === "string" && block.text.trim())) {
+      out.push({ kind: "user", human: true });
+    }
+    return;
+  }
+  if (typeof content === "string" && content.trim()) out.push({ kind: "user", human: true });
 }
 
 function normalizeClaude(event, out) {
   if (event.type === "user") {
-    if (!isToolResultMessage(event)) out.push({ kind: "user" });
+    normalizeClaudeUser(event, out);
     return;
   }
   if (event.type !== "assistant" || !Array.isArray(event.message?.content)) return;
@@ -45,7 +54,7 @@ function normalizeCodex(event, out) {
   }
   const type = item.type ?? event.type;
   if (type === "user_message") {
-    out.push({ kind: "user" });
+    out.push({ kind: "user", human: true });
   } else if (type === "agent_message" || type === "assistant_message") {
     out.push({ kind: "text", text: item.text ?? item.message ?? "" });
   } else if (type === "command_execution" || type === "command") {

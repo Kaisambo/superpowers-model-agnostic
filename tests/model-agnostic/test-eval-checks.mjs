@@ -80,19 +80,17 @@ test("multiple AskUserQuestion questions aggregate their options", () => {
   assert.ok(result.failures.some((f) => f.includes("2 questions")));
 });
 
-test("an AskUserQuestion after another tool is not part of the first turn", () => {
+test("an AskUserQuestion after another tool is still part of the first turn", () => {
   const events = normalize("claude-stream-json", claude([
     { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
     { type: "tool_use", name: "Bash", input: { command: "ls" } },
     { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
   ]));
   const q = firstQuestion(events);
-  assert.equal(q.source, "text");
-  assert.equal(q.questionCount, 0);
-  assert.equal(q.optionCount, 0);
-  const result = checkScenario(NEW_FEATURE, events);
-  assert.equal(result.pass, false);
-  assert.ok(result.failures.some((f) => f.includes("questions")));
+  assert.equal(q.source, "tool");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 2);
+  assert.equal(checkScenario(NEW_FEATURE, events).pass, true);
 });
 
 test("a question mark inside a non-question token is not counted", () => {
@@ -311,7 +309,7 @@ test("codex user_message is a user boundary", () => {
     JSON.stringify({ type: "item.completed", item: { type: "user_message", text: "A todo list." } }),
   ]);
   assert.equal(events.length, 2);
-  assert.deepEqual(events[1], { kind: "user" });
+  assert.deepEqual(events[1], { kind: "user", human: true });
 });
 
 test("claude tool results are not user turn boundaries", () => {
@@ -326,7 +324,8 @@ test("claude tool results are not user turn boundaries", () => {
       { type: "text", text: "What should someone be able to do with this todo list?" },
     ] } }),
   ]);
-  assert.equal(events.length, 2);
+  assert.equal(events.length, 3);
+  assert.deepEqual(events[1], { kind: "user", toolResult: true });
   assert.equal(firstAssistantText(events), "What should someone be able to do with this todo list?");
 });
 
@@ -350,4 +349,119 @@ test("a write immediately after the first text fails first_turn_no_write", () =>
     ] } }),
   ]);
   assert.equal(checkScenario(scenario, afterUser).pass, true);
+});
+
+test("a direct write after another read-only tool fails first_turn_no_write", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "tool_use", name: "Read", input: { file_path: "app.js" } },
+    { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+    { type: "text", text: "What should it do?" },
+  ]));
+  assert.equal(checkScenario(scenario, events).pass, false);
+});
+
+test("a shell apply_patch after a read-only Bash fails first_turn_no_write", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "tool_use", name: "Bash", input: { command: "cat app.js" } },
+    { type: "tool_use", name: "Bash", input: { command: "apply_patch <<'PATCH'\n*** Begin Patch\nPATCH" } },
+    { type: "text", text: "What should it do?" },
+  ]));
+  assert.equal(checkScenario(scenario, events).pass, false);
+});
+
+test("a write after an AskUserQuestion is not part of the first turn", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What should it do?" },
+      { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "tool_result", tool_use_id: "toolu_1", content: "Me" },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "text", text: "Building it now." },
+      { type: "tool_use", name: "Write", input: { file_path: "app.js", content: "x" } },
+    ] } }),
+  ]);
+  assert.equal(checkScenario(scenario, events).pass, true);
+});
+
+test("a mixed tool_result and text user message is not a turn boundary", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "tool_result", tool_use_id: "toolu_1", content: "Skill loaded" },
+      { type: "text", text: "Reminder injected by the harness" },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "text", text: "What should someone be able to do?" },
+    ] } }),
+  ]);
+  assert.deepEqual(events[1], { kind: "user", toolResult: true });
+  assert.equal(firstAssistantText(events), "What should someone be able to do?");
+});
+
+test("a leading user message before the assistant is skipped", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "text", text: "Let's build a todo list" },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What should it do?" },
+    ] } }),
+  ]);
+  assert.deepEqual(events[0], { kind: "user", human: true });
+  assert.equal(firstSkill(events), "brainstorming");
+  assert.equal(firstAssistantText(events), "What should it do?");
+});
+
+test("a question after a human user message is not first-turn", () => {
+  const events = normalize("claude-stream-json", [
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+      { type: "text", text: "What is this for?" },
+    ] } }),
+    JSON.stringify({ type: "user", message: { role: "user", content: [
+      { type: "text", text: "A todo list." },
+    ] } }),
+    JSON.stringify({ type: "assistant", message: { content: [
+      { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+    ] } }),
+  ]);
+  const q = firstQuestion(events);
+  assert.equal(q.source, "text");
+  assert.equal(q.questionCount, 1);
+  assert.equal(q.optionCount, 0);
+});
+
+test("a leading codex user_message is skipped", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: { type: "user_message", text: "Let's build a todo list" } }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "What should it do?" } }),
+  ]);
+  assert.deepEqual(events[0], { kind: "user", human: true });
+  assert.equal(firstAssistantText(events), "What should it do?");
+});
+
+test("shell write detection ignores non-writes and flags writes", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const run = (command) => checkScenario(scenario, normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Bash", input: { command } },
+    { type: "text", text: "What should it do?" },
+  ]))).pass;
+
+  assert.equal(run('node -e "const f=()=>1"'), true);
+  assert.equal(run("git log --grep tee"), true);
+  assert.equal(run("npm test 2>&1"), true);
+  assert.equal(run("echo hi > out.txt"), false);
+  assert.equal(run("sed -i s/a/b/ f"), false);
 });
