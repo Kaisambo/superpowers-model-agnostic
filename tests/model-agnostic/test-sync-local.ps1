@@ -14,7 +14,9 @@ try {
         'executing-plans',
         'test-driven-development',
         'systematic-debugging',
-        'verification-before-completion'
+        'verification-before-completion',
+        'subagent-driven-development',
+        'dispatching-parallel-agents'
     )
     foreach ($name in $names) {
         $src = Join-Path $repo "skills\$name\SKILL.md"

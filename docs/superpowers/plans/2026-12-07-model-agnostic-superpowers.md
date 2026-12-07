@@ -84,7 +84,7 @@ Responsibilities:
 - `evals-local/lib/compare.mjs` — compare two result arrays and report regressions. No I/O.
 - `evals-local/run-scenarios.mjs` — CLI: list, dry-run, execute a scenario, print JSON.
 - `evals-local/compare-results.mjs` — CLI wrapper around `compare.mjs`.
-- `scripts/sync-local.ps1` — copy the seven skills to the two runtime locations and verify SHA-256.
+- `scripts/sync-local.ps1` — copy the nine skills to the two runtime locations and verify SHA-256.
 - `tests/model-agnostic/test-skill-contract.sh` — structural checks for the contract and protocol headers.
 - `tests/model-agnostic/test-skill-descriptions.sh` — trigger phrase in every core skill description.
 - `tests/model-agnostic/test-bootstrap.sh` — the hook output and the install snippet carry the contract.
@@ -2158,7 +2158,7 @@ git commit -m "feat: add harness install snippet and bootstrap test"
 - Create: `tests/model-agnostic/test-sync-local.ps1`
 
 **Interfaces:**
-- Produces: `powershell -ExecutionPolicy Bypass -File scripts/sync-local.ps1` copies the seven skills to `~/.claude/skills` and `~/.claude/plugins/superpowers/skills`, verifies SHA-256, exits 0 on success and 1 on any mismatch.
+- Produces: `powershell -ExecutionPolicy Bypass -File scripts/sync-local.ps1` copies the nine skills to `~/.claude/skills` and `~/.claude/plugins/superpowers/skills`, verifies SHA-256, exits 0 on success and 1 on any mismatch.
 - Produces: optional parameters `-RepoRoot`, `-SkillsTarget`, `-PluginTarget`, `-WhatIf`.
 
 - [ ] **Step 1: Write the failing test**
@@ -2182,7 +2182,9 @@ try {
         'executing-plans',
         'test-driven-development',
         'systematic-debugging',
-        'verification-before-completion'
+        'verification-before-completion',
+        'subagent-driven-development',
+        'dispatching-parallel-agents'
     )
     foreach ($name in $names) {
         $src = Join-Path $repo "skills\$name\SKILL.md"
@@ -2239,7 +2241,9 @@ $skills = @(
     'executing-plans',
     'test-driven-development',
     'systematic-debugging',
-    'verification-before-completion'
+    'verification-before-completion',
+    'subagent-driven-development',
+    'dispatching-parallel-agents'
 )
 
 function Copy-Skill {
@@ -2543,7 +2547,7 @@ Run:
 powershell -ExecutionPolicy Bypass -File scripts/sync-local.ps1
 ```
 
-Expected: `Synced 7 skills ...`, exit 0. The eval profile reads `~/.claude/skills`, so this is the version the model sees.
+Expected: `Synced 9 skills ...`, exit 0. The eval profile reads `~/.claude/skills`, so this is the version the model sees.
 
 - [ ] **Step 3: Run the post-change GPT eval**
 
@@ -2616,7 +2620,7 @@ Run:
 powershell -ExecutionPolicy Bypass -File scripts/sync-local.ps1
 ```
 
-Expected: `Synced 7 skills to ...` and exit 0.
+Expected: `Synced 9 skills to ...` and exit 0.
 
 - [ ] **Step 2: Verify the deployed copies**
 

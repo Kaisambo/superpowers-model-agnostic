@@ -17,7 +17,9 @@ $skills = @(
     'executing-plans',
     'test-driven-development',
     'systematic-debugging',
-    'verification-before-completion'
+    'verification-before-completion',
+    'subagent-driven-development',
+    'dispatching-parallel-agents'
 )
 
 function Copy-Skill {

@@ -233,7 +233,7 @@ part a model cannot skim away.
 
 `scripts/sync-local.ps1`:
 
-1. Copies the seven skill directories from this repo to `~/.claude/skills/`.
+1. Copies the nine skill directories from this repo to `~/.claude/skills/`.
 2. Copies the same content to `~/.claude/plugins/superpowers/skills/` so the
    SessionStart hook reads the same version.
 3. Verifies SHA-256 hashes of every deployed `SKILL.md` and the contract.

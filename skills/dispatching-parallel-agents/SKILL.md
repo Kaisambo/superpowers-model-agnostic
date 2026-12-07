@@ -86,6 +86,10 @@ When agents return:
 
 ## Agent Prompt Structure
 
+Every dispatch is an `Agent` tool call. Include a 3–5 word `description`
+(the tool rejects the call without it), the focused `prompt`, and a
+`subagent_type`; add `model` when the harness supports it.
+
 Good agent prompts are:
 1. **Focused** - One clear problem domain
 2. **Self-contained** - All context needed to understand the problem
