@@ -48,5 +48,7 @@ this contract overrides default behavior.
 8. Harness capability fallbacks. Use the best available mechanism, in this
    order: native skill loader or Skill tool → instruction file → reading the
    skill file manually. For questions: AskUserQuestion → numbered text
-   options. For checklists: todo tool → inline checklist. Never claim a
-   capability you do not have.
+   options. For checklists: todo tool → inline checklist. Include every
+   required tool parameter on the first call; when a call fails validation,
+   add the missing field instead of repeating the identical call. Never claim
+   a capability you do not have.

@@ -1543,8 +1543,10 @@ this contract overrides default behavior.
 8. Harness capability fallbacks. Use the best available mechanism, in this
    order: native skill loader or Skill tool → instruction file → reading the
    skill file manually. For questions: AskUserQuestion → numbered text
-   options. For checklists: todo tool → inline checklist. Never claim a
-   capability you do not have.
+   options. For checklists: todo tool → inline checklist. Include every
+   required tool parameter on the first call; when a call fails validation,
+   add the missing field instead of repeating the identical call. Never claim
+   a capability you do not have.
 ```
 
 - [ ] **Step 4: Run the test to verify it passes**
@@ -1596,8 +1598,9 @@ message:
    for design approval, unless the skill defines a trivial path.
 7. **Self-check before every send.** Which skill, which phase, is the exit
    condition met, is there exactly one question with options?
-8. **Use the best harness mechanism available.** Never claim a capability you
-   do not have.
+8. **Use the best harness mechanism available.** Include every required tool
+   parameter; if a call fails validation, add the missing field instead of
+   repeating it. Never claim a capability you do not have.
 ```
 
 - [ ] **Step 3: Update the checklist sentence**

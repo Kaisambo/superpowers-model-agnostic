@@ -35,8 +35,9 @@ message:
    for design approval, unless the skill defines a trivial path.
 7. **Self-check before every send.** Which skill, which phase, is the exit
    condition met, is there exactly one question with options?
-8. **Use the best harness mechanism available.** Never claim a capability you
-   do not have.
+8. **Use the best harness mechanism available.** Include every required tool
+   parameter; if a call fails validation, add the missing field instead of
+   repeating it. Never claim a capability you do not have.
 
 ## The Rule
 
