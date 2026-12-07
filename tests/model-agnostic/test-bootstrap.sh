@@ -17,7 +17,7 @@ done
 
 echo "install snippet"
 if [ -f "$SNIPPET" ]; then pass "snippet exists"; else fail "snippet exists"; fi
-for phrase in "## Superpowers" "One question per message" "Do not write code"; do
+for phrase in "## Superpowers" "One question per message" "Do not write code" 'Keep a visible `[x]`/`[ ]` checklist' "run the verification command"; do
   if grep -qF "$phrase" "$SNIPPET"; then pass "snippet contains: $phrase"; else fail "snippet contains: $phrase"; fi
 done
 

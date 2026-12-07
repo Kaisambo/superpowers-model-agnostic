@@ -21,6 +21,7 @@ run bash "$SCRIPT_DIR/test-skill-descriptions.sh"
 run bash "$SCRIPT_DIR/test-bootstrap.sh"
 run node --test "$SCRIPT_DIR/test-eval-checks.mjs"
 run node --test "$SCRIPT_DIR/test-scenario-runner.mjs"
+run node --test "$SCRIPT_DIR/test-compare-results.mjs"
 run powershell -ExecutionPolicy Bypass -File "$SCRIPT_DIR/test-sync-local.ps1"
 
 echo

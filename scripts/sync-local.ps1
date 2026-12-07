@@ -1,12 +1,14 @@
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$RepoRoot,
     [string]$SkillsTarget = (Join-Path $HOME '.claude\skills'),
     [string]$PluginTarget = (Join-Path $HOME '.claude\plugins\superpowers\skills'),
     [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
+
+if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 
 $skills = @(
     'using-superpowers',
@@ -51,33 +53,38 @@ function Get-Hash {
     (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
 }
 
-$mismatches = @()
-foreach ($name in $skills) {
-    $repoFile = Join-Path $RepoRoot "skills\$Name\SKILL.md"
+if (-not $WhatIf) {
+    $mismatches = @()
+    foreach ($name in $skills) {
+        $repoFile = Join-Path $RepoRoot "skills\$Name\SKILL.md"
+        foreach ($target in @($SkillsTarget, $PluginTarget)) {
+            $targetFile = Join-Path (Join-Path $target $name) 'SKILL.md'
+            if (-not (Test-Path $targetFile)) {
+                $mismatches += "missing: $targetFile"
+            } elseif ((Get-Hash $repoFile) -ne (Get-Hash $targetFile)) {
+                $mismatches += "hash mismatch: $targetFile"
+            }
+        }
+    }
+
+    $contractSource = Join-Path $RepoRoot 'skills\using-superpowers\references\execution-contract.md'
     foreach ($target in @($SkillsTarget, $PluginTarget)) {
-        $targetFile = Join-Path (Join-Path $target $name) 'SKILL.md'
+        $targetFile = Join-Path (Join-Path (Join-Path $target 'using-superpowers') 'references') 'execution-contract.md'
         if (-not (Test-Path $targetFile)) {
             $mismatches += "missing: $targetFile"
-        } elseif ((Get-Hash $repoFile) -ne (Get-Hash $targetFile)) {
+        } elseif ((Get-Hash $contractSource) -ne (Get-Hash $targetFile)) {
             $mismatches += "hash mismatch: $targetFile"
         }
     }
-}
 
-$contractSource = Join-Path $RepoRoot 'skills\using-superpowers\references\execution-contract.md'
-foreach ($target in @($SkillsTarget, $PluginTarget)) {
-    $targetFile = Join-Path (Join-Path (Join-Path $target 'using-superpowers') 'references') 'execution-contract.md'
-    if (-not (Test-Path $targetFile)) {
-        $mismatches += "missing: $targetFile"
-    } elseif ((Get-Hash $contractSource) -ne (Get-Hash $targetFile)) {
-        $mismatches += "hash mismatch: $targetFile"
+    if ($mismatches.Count -gt 0) {
+        $mismatches | ForEach-Object { Write-Host "ERROR: $_" }
+        exit 1
     }
+
+    Write-Host "Synced $($skills.Count) skills to $SkillsTarget and $PluginTarget"
+    exit 0
 }
 
-if ($mismatches.Count -gt 0) {
-    $mismatches | ForEach-Object { Write-Host "ERROR: $_" }
-    exit 1
-}
-
-Write-Host "Synced $($skills.Count) skills to $SkillsTarget and $PluginTarget"
+Write-Host "Would copy $($skills.Count) skills to $SkillsTarget and $PluginTarget"
 exit 0

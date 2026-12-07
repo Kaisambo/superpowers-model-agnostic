@@ -18,10 +18,22 @@ try {
     )
     foreach ($name in $names) {
         $src = Join-Path $repo "skills\$name\SKILL.md"
-        $dst = Join-Path $skills "$name\SKILL.md"
+        $srcHash = (Get-FileHash $src -Algorithm SHA256).Hash
+        foreach ($target in @($skills, $plugin)) {
+            $dst = Join-Path $target "$name\SKILL.md"
+            if (-not (Test-Path $dst)) { throw "missing: $dst" }
+            if ($srcHash -ne (Get-FileHash $dst -Algorithm SHA256).Hash) {
+                throw "hash mismatch: $dst"
+            }
+        }
+    }
+    $contract = Join-Path $repo 'skills\using-superpowers\references\execution-contract.md'
+    $contractHash = (Get-FileHash $contract -Algorithm SHA256).Hash
+    foreach ($target in @($skills, $plugin)) {
+        $dst = Join-Path $target 'using-superpowers\references\execution-contract.md'
         if (-not (Test-Path $dst)) { throw "missing: $dst" }
-        if ((Get-FileHash $src -Algorithm SHA256).Hash -ne (Get-FileHash $dst -Algorithm SHA256).Hash) {
-            throw "hash mismatch: $name"
+        if ($contractHash -ne (Get-FileHash $dst -Algorithm SHA256).Hash) {
+            throw "hash mismatch: $dst"
         }
     }
     Write-Host 'sync-local test: PASS'
