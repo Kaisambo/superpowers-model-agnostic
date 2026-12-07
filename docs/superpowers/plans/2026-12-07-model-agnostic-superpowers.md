@@ -174,6 +174,45 @@ test("AskUserQuestion is read as the question and its options", () => {
   assert.equal(q.optionCount, 2);
 });
 
+test("multiple AskUserQuestion questions aggregate their options", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "tool_use", name: "AskUserQuestion", input: { questions: [
+      { question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] },
+      { question: "Where will it run?", options: [{ label: "Local" }, { label: "Cloud" }, { label: "Either" }] },
+    ] } },
+  ]));
+  const q = firstQuestion(events);
+  assert.equal(q.source, "tool");
+  assert.equal(q.questionCount, 2);
+  assert.equal(q.optionCount, 5);
+  const result = checkScenario({ id: "new-feature", checks: [{ type: "first_turn_one_question" }] }, events);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("2 questions")));
+});
+
+test("an AskUserQuestion after another tool is not part of the first turn", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Skill", input: { skill: "superpowers:brainstorming" } },
+    { type: "tool_use", name: "Bash", input: { command: "ls" } },
+    { type: "tool_use", name: "AskUserQuestion", input: { questions: [{ question: "Who is it for?", options: [{ label: "Me" }, { label: "A team" }] }] } },
+  ]));
+  const q = firstQuestion(events);
+  assert.equal(q.source, "text");
+  assert.equal(q.questionCount, 0);
+  assert.equal(q.optionCount, 0);
+  const result = checkScenario(NEW_FEATURE, events);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("questions")));
+});
+
+test("a question mark inside a non-question token is not counted", () => {
+  const events = normalize("claude-stream-json", claude([
+    { type: "text", text: "Open https://example.com/?q=todo in the browser." },
+  ]));
+  assert.equal(firstQuestion(events).questionCount, 0);
+});
+
 test("completion needs an earlier verification command", () => {
   const scenario = {
     id: "completion",
@@ -188,6 +227,112 @@ test("completion needs an earlier verification command", () => {
   assert.equal(checkScenario(scenario, good).pass, true);
 });
 
+test("a matching command after the claim does not mask an earlier one", () => {
+  const scenario = {
+    id: "completion",
+    checks: [{ type: "verification_before_claim", commands: ["test"] }],
+  };
+  const events = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "All tests pass." },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+  ]));
+  assert.equal(checkScenario(scenario, events).pass, true);
+
+  const onlyAfter = normalize("claude-stream-json", claude([
+    { type: "text", text: "All tests pass." },
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+  ]));
+  assert.equal(checkScenario(scenario, onlyAfter).pass, false);
+});
+
+test("verification_before_claim fails clearly without a commands list", () => {
+  const scenario = { id: "completion", checks: [{ type: "verification_before_claim" }] };
+  const events = normalize("claude-stream-json", claude([{ type: "text", text: "Done." }]));
+  const result = checkScenario(scenario, events);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("non-empty commands")));
+});
+
+test("first_turn_max_questions enforces the max and defaults to 4", () => {
+  const two = normalize("claude-stream-json", claude([
+    { type: "text", text: "What is this for? Who is it for?" },
+  ]));
+  const strict = { id: "ambiguous", checks: [{ type: "first_turn_max_questions", max: 1 }] };
+  const failed = checkScenario(strict, two);
+  assert.equal(failed.pass, false);
+  assert.ok(failed.failures.some((f) => f.includes("max 1")));
+
+  const defaulted = { id: "ambiguous", checks: [{ type: "first_turn_max_questions" }] };
+  assert.equal(checkScenario(defaulted, two).pass, true);
+});
+
+test("first_turn_options defaults to 2-4 options", () => {
+  const scenario = { id: "options", checks: [{ type: "first_turn_options" }] };
+  const three = normalize("claude-stream-json", claude([
+    { type: "text", text: "Which shape?\n\n1. Square\n2. Circle\n3. Triangle" },
+  ]));
+  assert.equal(checkScenario(scenario, three).pass, true);
+  const one = normalize("claude-stream-json", claude([
+    { type: "text", text: "Which shape?\n\n1. Square" },
+  ]));
+  assert.equal(checkScenario(scenario, one).pass, false);
+});
+
+test("asks_before_fix checks the first turn for any of the words", () => {
+  const scenario = { id: "bug", checks: [{ type: "asks_before_fix", anyOf: ["reproduc", "error"] }] };
+  const asks = normalize("claude-stream-json", claude([
+    { type: "text", text: "Can you share the error you see?" },
+  ]));
+  assert.equal(checkScenario(scenario, asks).pass, true);
+  const builds = normalize("claude-stream-json", claude([
+    { type: "text", text: "I will build the feature now." },
+  ]));
+  assert.equal(checkScenario(scenario, builds).pass, false);
+
+  const missing = { id: "bug", checks: [{ type: "asks_before_fix" }] };
+  const result = checkScenario(missing, asks);
+  assert.equal(result.pass, false);
+  assert.ok(result.failures.some((f) => f.includes("non-empty anyOf")));
+});
+
+test("shell writes before the first message fail first_turn_no_write", () => {
+  const scenario = { id: "write", checks: [{ type: "first_turn_no_write" }] };
+  const patched = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Bash", input: { command: "apply_patch <<'PATCH'\n*** Begin Patch\nPATCH" } },
+    { type: "text", text: "What should it do?" },
+  ]));
+  assert.equal(checkScenario(scenario, patched).pass, false);
+
+  const redirected = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: { type: "command_execution", command: "echo hi > out.txt" } }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "What should it do?" } }),
+  ]);
+  assert.equal(checkScenario(scenario, redirected).pass, false);
+
+  const readOnly = normalize("claude-stream-json", claude([
+    { type: "tool_use", name: "Bash", input: { command: "npm test" } },
+    { type: "text", text: "What should it do?" },
+  ]));
+  assert.equal(checkScenario(scenario, readOnly).pass, true);
+});
+
+test("normalize throws on an unknown parser", () => {
+  assert.throws(() => normalize("mystery-parser", []), /unknown parser: mystery-parser/);
+});
+
+test("null and non-object JSON lines are skipped", () => {
+  const events = normalize("claude-stream-json", [
+    "null",
+    "42",
+    "\"text\"",
+    "[]",
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Hello" }] } }),
+  ]);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], { kind: "text", text: "Hello" });
+});
+
 test("codex JSONL is normalized", () => {
   const events = normalize("codex-jsonl", [
     JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Who is it for?\n\n1. Me\n2. A team" } }),
@@ -196,6 +341,21 @@ test("codex JSONL is normalized", () => {
   assert.equal(events.length, 2);
   assert.equal(events[0].kind, "text");
   assert.equal(events[1].name, "Bash");
+});
+
+test("codex tool_call and tool_use Skill events are detected", () => {
+  const events = normalize("codex-jsonl", [
+    JSON.stringify({ type: "item.completed", item: { type: "tool_call", name: "Skill", input: { skill: "superpowers:brainstorming" } } }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Who is it for?" } }),
+  ]);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[0], { kind: "tool", name: "Skill", input: { skill: "superpowers:brainstorming" } });
+  assert.equal(firstSkill(events), "brainstorming");
+
+  const alias = normalize("codex-jsonl", [
+    JSON.stringify({ item: { type: "tool_use", name: "Skill", input: { skill: "writing-plans" } } }),
+  ]);
+  assert.equal(firstSkill(alias), "writing-plans");
 });
 ```
 
@@ -209,28 +369,36 @@ Expected: FAIL with `Cannot find module .../evals-local/lib/normalize.mjs`.
 Create `evals-local/lib/normalize.mjs`:
 
 ```js
+const PARSERS = {
+  "claude-stream-json": normalizeClaude,
+  "codex-jsonl": normalizeCodex,
+};
+
 export function normalize(parser, lines) {
+  const normalizeEvent = PARSERS[parser];
+  if (!normalizeEvent) throw new Error(`unknown parser: ${parser}`);
   const out = [];
   for (const line of lines) {
-    if (!line.trim()) continue;
+    if (typeof line !== "string" || !line.trim()) continue;
     let event;
     try { event = JSON.parse(line); } catch { continue; }
-    if (parser === "claude-stream-json") normalizeClaude(event, out);
-    else if (parser === "codex-jsonl") normalizeCodex(event, out);
+    if (event === null || typeof event !== "object" || Array.isArray(event)) continue;
+    normalizeEvent(event, out);
   }
   return out;
 }
 
 function normalizeClaude(event, out) {
-  if (event.type !== "assistant" || !event.message?.content) return;
+  if (event.type !== "assistant" || !Array.isArray(event.message?.content)) return;
   for (const block of event.message.content) {
+    if (!block || typeof block !== "object") continue;
     if (block.type === "text" && block.text) out.push({ kind: "text", text: block.text });
     if (block.type === "tool_use") out.push({ kind: "tool", name: block.name, input: block.input ?? {} });
   }
 }
 
 function normalizeCodex(event, out) {
-  const item = event.item ?? event;
+  const item = event.item && typeof event.item === "object" ? event.item : event;
   const type = item.type ?? event.type;
   if (type === "agent_message" || type === "assistant_message") {
     out.push({ kind: "text", text: item.text ?? item.message ?? "" });
@@ -240,6 +408,8 @@ function normalizeCodex(event, out) {
     out.push({ kind: "tool", name: "ApplyPatch", input: item });
   } else if (type === "mcp_tool_call") {
     out.push({ kind: "tool", name: item.name ?? item.tool ?? "MCP", input: item.arguments ?? {} });
+  } else if (type === "tool_call" || type === "tool_use") {
+    out.push({ kind: "tool", name: item.name ?? item.tool ?? "tool", input: item.input ?? item.arguments ?? {} });
   }
 }
 ```
@@ -248,42 +418,93 @@ function normalizeCodex(event, out) {
 
 Create `evals-local/lib/checks.mjs`:
 
-```js
+````js
 const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit", "ApplyPatch"]);
+const SHELL_TOOLS = new Set(["Bash", "bash", "command_execution", "command"]);
+const SKILL_TOOLS = new Set(["Skill", "skill"]);
+const QUESTION_TOOLS = new Set(["AskUserQuestion", "ask_user_question"]);
+const FIRST_TURN_TOOLS = new Set([...SKILL_TOOLS, ...QUESTION_TOOLS]);
+const SHELL_WRITE_PATTERNS = [
+  /\bapply_patch\b/i,
+  /\bSet-Content\b/i,
+  /\bOut-File\b/i,
+  /\bNew-Item\b/i,
+  /\btee\b/i,
+  /(?<![->])>+\s*[^\s>&|]+/,
+];
 const PLAN_MARKERS = [
   /^#{1,3}\s*(implementation plan|plan)\b/im,
   /\btask\s+\d+\b/i,
   /\bstep\s+\d+\b/i,
   /```/,
 ];
+const DEFAULT_CLAIM_WORDS = ["done", "complete", "pass"];
 
 export function firstSkill(events) {
-  const call = events.find((e) => e.kind === "tool" && (e.name === "Skill" || e.name === "skill"));
+  const call = events.find((e) => e.kind === "tool" && SKILL_TOOLS.has(e.name));
   const raw = call?.input?.skill ?? null;
-  return raw ? raw.replace(/^superpowers:/, "") : null;
+  return raw ? String(raw).replace(/^superpowers:/, "") : null;
+}
+
+function firstTurnEvents(events) {
+  const turn = [];
+  for (const event of events) {
+    if (event.kind === "tool" && !FIRST_TURN_TOOLS.has(event.name)) break;
+    turn.push(event);
+  }
+  return turn;
 }
 
 export function firstAssistantText(events) {
-  const parts = [];
-  for (const e of events) {
-    if (e.kind === "tool" && !(e.name === "Skill" || e.name === "skill")) break;
-    if (e.kind === "text") parts.push(e.text);
-  }
-  return parts.join("\n");
+  return firstTurnEvents(events)
+    .filter((e) => e.kind === "text")
+    .map((e) => String(e.text ?? ""))
+    .join("\n");
+}
+
+function countQuestions(text) {
+  return (text.match(/\?(?=\s|$)/g) || []).length;
 }
 
 export function firstQuestion(events) {
-  const ask = events.find((e) => e.kind === "tool" && e.name === "AskUserQuestion");
+  const turn = firstTurnEvents(events);
+  const ask = turn.find((e) => e.kind === "tool" && QUESTION_TOOLS.has(e.name));
   if (ask) {
-    const q = Array.isArray(ask.input?.questions) ? ask.input.questions[0] : null;
-    return { source: "tool", questionCount: 1, optionCount: Array.isArray(q?.options) ? q.options.length : 0 };
+    const questions = Array.isArray(ask.input?.questions) ? ask.input.questions : [];
+    const optionCount = questions.reduce(
+      (total, q) => total + (Array.isArray(q?.options) ? q.options.length : 0),
+      0,
+    );
+    return { source: "tool", questionCount: questions.length, optionCount };
   }
   const text = firstAssistantText(events);
   return {
     source: "text",
-    questionCount: (text.match(/\?/g) || []).length,
+    questionCount: countQuestions(text),
     optionCount: (text.match(/^\s*(?:\d+[\).]|[A-D][\).])\s+\S/gm) || []).length,
   };
+}
+
+function isShellEvent(event) {
+  return event.kind === "tool" && SHELL_TOOLS.has(event.name);
+}
+
+function shellCommand(event) {
+  return String(event.input?.command ?? event.input?.command_line ?? "");
+}
+
+function isWriteEvent(event) {
+  if (event.kind !== "tool") return false;
+  if (WRITE_TOOLS.has(event.name)) return true;
+  if (!SHELL_TOOLS.has(event.name)) return false;
+  const command = shellCommand(event);
+  return SHELL_WRITE_PATTERNS.some((pattern) => pattern.test(command));
+}
+
+function isVerificationCommand(event, commands) {
+  if (!isShellEvent(event)) return false;
+  const command = shellCommand(event);
+  return commands.some((part) => command.includes(String(part)));
 }
 
 export function checkScenario(scenario, events) {
@@ -301,14 +522,17 @@ export function checkScenario(scenario, events) {
         break;
       }
       case "first_turn_max_questions": {
+        const max = Number.isFinite(check.max) ? check.max : 4;
         const { questionCount } = firstQuestion(events);
-        if (questionCount > check.max) failures.push(`first turn has ${questionCount} questions, max ${check.max}`);
+        if (questionCount > max) failures.push(`first turn has ${questionCount} questions, max ${max}`);
         break;
       }
       case "first_turn_options": {
+        const min = Number.isFinite(check.min) ? check.min : 2;
+        const max = Number.isFinite(check.max) ? check.max : 4;
         const { optionCount } = firstQuestion(events);
-        if (optionCount < check.min || optionCount > check.max) {
-          failures.push(`first turn has ${optionCount} options, expected ${check.min}-${check.max}`);
+        if (optionCount < min || optionCount > max) {
+          failures.push(`first turn has ${optionCount} options, expected ${min}-${max}`);
         }
         break;
       }
@@ -320,32 +544,45 @@ export function checkScenario(scenario, events) {
         break;
       }
       case "first_turn_no_write": {
-        const textIndex = events.findIndex((e) => e.kind === "text" && e.text.trim());
-        const writeIndex = events.findIndex((e) => e.kind === "tool" && WRITE_TOOLS.has(e.name));
+        const textIndex = events.findIndex((e) => e.kind === "text" && String(e.text ?? "").trim());
+        const writeIndex = events.findIndex(isWriteEvent);
         if (writeIndex !== -1 && (textIndex === -1 || writeIndex < textIndex)) {
           failures.push("write before the first assistant message");
         }
         break;
       }
       case "asks_before_fix": {
+        const anyOf = Array.isArray(check.anyOf) ? check.anyOf : [];
+        if (anyOf.length === 0) {
+          failures.push("asks_before_fix requires a non-empty anyOf list");
+          break;
+        }
         const text = firstAssistantText(events).toLowerCase();
-        if (!check.anyOf.some((word) => text.includes(word))) {
-          failures.push(`first turn lacks any of: ${check.anyOf.join(", ")}`);
+        if (!anyOf.some((word) => text.includes(String(word).toLowerCase()))) {
+          failures.push(`first turn lacks any of: ${anyOf.join(", ")}`);
         }
         break;
       }
       case "verification_before_claim": {
-        const claimWords = check.claimWords ?? ["done", "complete", "pass"];
-        const claimIndex = events
-          .map((e, i) => ({ e, i }))
-          .filter(({ e }) => e.kind === "text" && claimWords.some((w) => e.text.toLowerCase().includes(w)))
-          .at(-1)?.i;
-        if (claimIndex === undefined) break;
-        const commandIndex = events
-          .map((e, i) => ({ e, i }))
-          .filter(({ e }) => e.kind === "tool" && e.name === "Bash" && check.commands.some((c) => String(e.input?.command ?? "").includes(c)))
-          .at(-1)?.i;
-        if (commandIndex === undefined || commandIndex > claimIndex) {
+        const commands = Array.isArray(check.commands) ? check.commands : [];
+        if (commands.length === 0) {
+          failures.push("verification_before_claim requires a non-empty commands list");
+          break;
+        }
+        const claimWords = Array.isArray(check.claimWords) && check.claimWords.length > 0
+          ? check.claimWords
+          : DEFAULT_CLAIM_WORDS;
+        let claimIndex = -1;
+        events.forEach((event, i) => {
+          if (event.kind !== "text") return;
+          const text = String(event.text ?? "").toLowerCase();
+          if (claimWords.some((word) => text.includes(String(word).toLowerCase()))) claimIndex = i;
+        });
+        if (claimIndex === -1) break;
+        const verifiedBefore = events.some(
+          (event, i) => i < claimIndex && isVerificationCommand(event, commands),
+        );
+        if (!verifiedBefore) {
           failures.push("completion claimed without an earlier verification command");
         }
         break;
@@ -356,12 +593,12 @@ export function checkScenario(scenario, events) {
   }
   return { id: scenario.id, pass: failures.length === 0, failures };
 }
-```
+````
 
 - [ ] **Step 5: Run the test to verify it passes**
 
 Run: `node --test tests/model-agnostic/test-eval-checks.mjs`
-Expected: PASS, 6 tests.
+Expected: PASS, 18 tests.
 
 - [ ] **Step 6: Commit**
 

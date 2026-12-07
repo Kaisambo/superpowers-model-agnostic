@@ -1,25 +1,33 @@
+const PARSERS = {
+  "claude-stream-json": normalizeClaude,
+  "codex-jsonl": normalizeCodex,
+};
+
 export function normalize(parser, lines) {
+  const normalizeEvent = PARSERS[parser];
+  if (!normalizeEvent) throw new Error(`unknown parser: ${parser}`);
   const out = [];
   for (const line of lines) {
-    if (!line.trim()) continue;
+    if (typeof line !== "string" || !line.trim()) continue;
     let event;
     try { event = JSON.parse(line); } catch { continue; }
-    if (parser === "claude-stream-json") normalizeClaude(event, out);
-    else if (parser === "codex-jsonl") normalizeCodex(event, out);
+    if (event === null || typeof event !== "object" || Array.isArray(event)) continue;
+    normalizeEvent(event, out);
   }
   return out;
 }
 
 function normalizeClaude(event, out) {
-  if (event.type !== "assistant" || !event.message?.content) return;
+  if (event.type !== "assistant" || !Array.isArray(event.message?.content)) return;
   for (const block of event.message.content) {
+    if (!block || typeof block !== "object") continue;
     if (block.type === "text" && block.text) out.push({ kind: "text", text: block.text });
     if (block.type === "tool_use") out.push({ kind: "tool", name: block.name, input: block.input ?? {} });
   }
 }
 
 function normalizeCodex(event, out) {
-  const item = event.item ?? event;
+  const item = event.item && typeof event.item === "object" ? event.item : event;
   const type = item.type ?? event.type;
   if (type === "agent_message" || type === "assistant_message") {
     out.push({ kind: "text", text: item.text ?? item.message ?? "" });
@@ -29,5 +37,7 @@ function normalizeCodex(event, out) {
     out.push({ kind: "tool", name: "ApplyPatch", input: item });
   } else if (type === "mcp_tool_call") {
     out.push({ kind: "tool", name: item.name ?? item.tool ?? "MCP", input: item.arguments ?? {} });
+  } else if (type === "tool_call" || type === "tool_use") {
+    out.push({ kind: "tool", name: item.name ?? item.tool ?? "tool", input: item.input ?? item.arguments ?? {} });
   }
 }
